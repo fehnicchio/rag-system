@@ -268,7 +268,7 @@ python evaluation/evaluate_squad.py --samples 5
 
 ## 📄 Licença
 
-MIT
+PolyForm Noncommercial License 1.0.0
 
 ## 👨‍💻 Autor
 
