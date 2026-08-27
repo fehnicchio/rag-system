@@ -1,0 +1,241 @@
+{
+  "metadata": {
+    "timestamp": "2026-08-20T00:27:56.283492",
+    "dataset": "rajpurkar/squad_v2",
+    "topic": "general",
+    "total_samples": 10,
+    "model": "mistral",
+    "ragas_used": false
+  },
+  "squad_metrics": {
+    "exact_match": 0.3,
+    "f1_score": 0.5346,
+    "has_sources_rate": 1.0,
+    "avg_response_time": 57.17,
+    "total_questions": 10,
+    "errors": 0,
+    "success_rate": 1.0
+  },
+  "ragas_metrics": {},
+  "results": [
+    {
+      "question": "In what country is Normandy located?",
+      "ground_truth": "France",
+      "all_answers": [
+        "France",
+        "France",
+        "France",
+        "France"
+      ],
+      "answer": " France",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 79.2941963672638,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When were the Normans in Normandy?",
+      "ground_truth": "10th and 11th centuries",
+      "all_answers": [
+        "10th and 11th centuries",
+        "in the 10th and 11th centuries",
+        "10th and 11th centuries",
+        "10th and 11th centuries"
+      ],
+      "answer": " The Normans were in Normandy from the 10th century onwards.",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 52.283241748809814,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "From which countries did the Norse originate?",
+      "ground_truth": "Denmark, Iceland and Norway",
+      "all_answers": [
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway"
+      ],
+      "answer": " Denmark, Iceland, and Norway.",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 32.65600919723511,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the Norse leader?",
+      "ground_truth": "Rollo",
+      "all_answers": [
+        "Rollo",
+        "Rollo",
+        "Rollo",
+        "Rollo"
+      ],
+      "answer": " The term \"Norse leader\" refers to a Viking chieftain, but specific names can vary and are often associated with individual historical figures.",
+      "sources": [
+        {
+          "content": "# Normans\n\nThe English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or dir",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 47.219382524490356,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What century did the Normans first gain their separate identity?",
+      "ground_truth": "10th century",
+      "all_answers": [
+        "10th century",
+        "the first half of the 10th century",
+        "10th",
+        "10th"
+      ],
+      "answer": " 10th century",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 29.015474557876587,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the duke in the battle of Hastings?",
+      "ground_truth": "William the Conqueror",
+      "all_answers": [
+        "William the Conqueror",
+        "William the Conqueror",
+        "William the Conqueror"
+      ],
+      "answer": " William of Normandy (also known as William the Conqueror)",
+      "sources": [
+        {
+          "content": "Frederic Vester\nCharles Geoffrey Vickers\nGordon Pask\nGordon S. Brown\nGregory Bateson\nHeinz von Foerster\nHumberto Maturana\nI. A. Richards\nIgor Aleksander\nJacque Fresco\nJakob von Uexküll\nJason Jixuan Hu",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        }
+      ],
+      "response_time": 68.59205722808838,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who ruled the duchy of Normandy",
+      "ground_truth": "Richard I",
+      "all_answers": [
+        "Richard I",
+        "Richard I",
+        "Richard I"
+      ],
+      "answer": " Richard I of Normandy",
+      "sources": [
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 63.79654598236084,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What religion were the Normans",
+      "ground_truth": "Catholic",
+      "all_answers": [
+        "Catholic",
+        "Catholic orthodoxy",
+        "Catholic"
+      ],
+      "answer": " Christianity",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Normans are noted both for their culture, such as their unique Romanesque architecture and musical traditions, and for their significant military accomplishments and innovations. Norman adventur",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 86.86434984207153,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What is the original meaning of the word Norman?",
+      "ground_truth": "Viking",
+      "all_answers": [
+        "Viking",
+        "Norseman, Viking",
+        "Norseman, Viking"
+      ],
+      "answer": " Originally meant \"Norseman\" or \"Viking\".",
+      "sources": [
+        {
+          "content": "# Normans\n\nThe English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or dir",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 70.73226976394653,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When was the Latin version of the word Norman first recorded?",
+      "ground_truth": "9th century",
+      "all_answers": [
+        "9th century",
+        "9th century",
+        "9th century"
+      ],
+      "answer": " 9th century (Latinized as Nordmannus, Normannus, or Normanni)",
+      "sources": [
+        {
+          "content": "# Normans\n\nThe English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or dir",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 41.29378795623779,
+      "title": "Normans",
+      "error": false
+    }
+  ]
+}

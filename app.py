@@ -166,6 +166,11 @@ KNOWLEDGE_MODES = {
         'desc':  'Usa documentos como prioridade e complementa com conhecimento geral da IA.',
         'icon':  '🌐',
     },
+    'concise': {
+        'label': '⚡ Resposta concisa',
+        'desc':  'Respostas curtas e diretas. Ideal para perguntas factuais.',
+        'icon':  '⚡',
+    },
 }
 
 # ─── Sidebar ──────────────────────────────────────────────────────────────────

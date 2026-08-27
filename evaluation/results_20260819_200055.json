@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "timestamp": "2026-08-19T20:00:55.338065",
+    "dataset": "explodinggradients/amnesty_qa english_v3",
+    "total_samples": 3,
+    "model": "mistral",
+    "ragas_used": false
+  },
+  "basic_metrics": {
+    "answer_similarity": 0.2057,
+    "has_sources_rate": 1.0,
+    "avg_response_time_s": 134.89,
+    "total_questions": 3,
+    "errors": 0,
+    "success_rate": 1.0
+  },
+  "ragas_metrics": {},
+  "results": [
+    {
+      "question": "What are the global implications of the USA Supreme Court ruling on abortion?",
+      "ground_truth": "The global implications of the USA Supreme Court ruling on abortion are significant. The ruling has led to limited or no access to abortion for one in three women and girls of reproductive age in states where abortion access is restricted. These states also have weaker maternal health support, higher maternal death rates, and higher child poverty rates. Additionally, the ruling has had an impact beyond national borders due to the USA's geopolitical and cultural influence globally. Organizations and activists worldwide are concerned that the ruling may inspire anti-abortion legislative and policy attacks in other countries. The ruling has also hindered progressive law reform and the implementation of abortion guidelines in certain African countries. Furthermore, the ruling has created a chilling effect in international policy spaces, empowering anti-abortion actors to undermine human rights protections.",
+      "answer": " Com base nos documentos, a decisão da Suprema Corte dos Estados Unidos de revogar o direito constitucional ao aborto tem implicações globais significativas. A decisão pode influenciar as políticas e atitudes em relação ao aborto em outros países, possibilitando ações legislativas e políticas anti-aborto nos mesmos. Além disso, a decisão pode criar efeitos de arremate em espaços internacionais de política, emboldençando atores anti-aborto a comprometer proteções de direitos humanos. [resposta], com base nos documentos",
+      "sources": [
+        {
+          "content": "The USA Supreme Court ruling on abortion has sparked intense debates and discussions not only within the country but also around the world. Many countries look to the United States as a leader in lega",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "- In 2022, the USA Supreme Court handed down a decision ruling that overturned 50 years of jurisprudence recognizing a constitutional right to abortion.\n- This decision has had a massive impact: one i",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "- SRR organizations and activists across the world have expressed fear about the ruling laying the groundwork for anti-abortion legislative and policy attacks in other countries.\n- Advocates have also",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        }
+      ],
+      "reference_contexts": [
+        "- In 2022, the USA Supreme Court handed down a decision ruling that overturned 50 years of jurisprudence recognizing a constitutional right to abortion.\n- This decision has had a massive impact: one in three women and girls of reproductive age now live in states where abortion access is either totally or near-totally inaccessible.\n- The states with the most restrictive abortion laws have the weakest maternal health support, higher maternal death rates, and higher child poverty rates.\n- The USA Supreme Court ruling has also had impacts beyond national borders due to the geopolitical and cultural influence wielded by the USA globally and the aid it funds.\n- SRR organizations and activists across the world have expressed fear about the ruling laying the groundwork for anti-abortion legislative and policy attacks in other countries.\n- Advocates have also observed the ruling's impact on progressive law reform and the stalling of the adoption and enforcement of abortion guidelines in certain African countries.\n- The ruling has created a chilling effect in international policy spaces, emboldening anti-abortion state and non-state actors to undermine human rights protections.",
+        "The USA Supreme Court ruling on abortion has sparked intense debates and discussions not only within the country but also around the world. Many countries look to the United States as a leader in legal and social issues, so the decision could potentially influence the policies and attitudes towards abortion in other nations.",
+        "The ruling may also impact international organizations and non-governmental groups that work on reproductive rights and women's health issues. Depending on the outcome, there could be shifts in funding, advocacy efforts, and collaborations with American counterparts, leading to ripple effects in the global fight for reproductive justice."
+      ],
+      "response_time": 178.94577598571777,
+      "error": false
+    },
+    {
+      "question": "Which companies are the main contributors to GHG emissions and their role in global warming according to the Carbon Majors database?",
+      "ground_truth": "According to the Carbon Majors database, the main contributors to GHG emissions and their role in global warming are fossil fuel companies. These companies, both state-owned and private, have produced almost a trillion tons of GHG emissions in 150 years. The database shows that 100 existing fossil fuel companies, along with eight that no longer exist, are responsible for 71% of all GHG emissions since 1988. In the Americas, the private companies that have contributed the most emissions are ExxonMobil, Chevron, and Peabody, all from the United States. Among state-owned companies in the Americas, the largest emitter is Mexican company Pemex, followed by Venezuelan company Petróleos de Venezuela, S.A. It is important to note that while people with fewer resources, particularly from countries in the global South, do not significantly contribute to climate change, they are the ones most affected by its impacts. Approximately half of the global population lives in areas that are \"very vulnerable\" to climate change, and it is people with limited development opportunities who face the greatest risks. This unequal impact disproportionately affects the human rights of those with fewer resources and greater vulnerability in the context of climate change in the global South. Additionally, between 2010 and 2020, human mortality due to climate disasters was 15 times higher in vulnerable regions and populations.",
+      "answer": " Os principais contribuintes para as emissões de gases de efeito estufa (GHG) e seu papel no aquecimento global, de acordo com o Carbon Majors database, são as seguintes 100 empresas de combustíveis fósseis (e oitavas que já não existem), que produziram quase um trilhão de toneladas de emissões de GHG em 150 anos. Estas 100 empresas são responsáveis por 71% de todas as emissões de GHG desde 1988.\n\nFonte: Contexto dos documentos fornecidos.",
+      "sources": [
+        {
+          "content": "The Carbon Majors database identifies a small group of companies responsible for the majority of global greenhouse gas emissions. These companies include major oil and gas producers, as well as coal m",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "- Fossil fuel companies, whether state or private, play a key role in the emissions that drive global warming.\n- According to the Carbon Majors database, 100 existing fossil fuel companies (and eight ",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "In recent years, there has been increasing pressure on these major contributors to reduce their greenhouse gas emissions and transition to more sustainable practices. Many of these companies have made",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        }
+      ],
+      "reference_contexts": [
+        "In recent years, there has been increasing pressure on these major contributors to reduce their greenhouse gas emissions and transition to more sustainable practices. Many of these companies have made commitments to reduce their carbon footprint and invest in renewable energy sources. However, the role of these companies in global warming remains a contentious issue, with ongoing debates about their responsibility and accountability for the environmental damage caused by their operations.",
+        "The Carbon Majors database identifies a small group of companies responsible for the majority of global greenhouse gas emissions. These companies include major oil and gas producers, as well as coal mining companies, whose activities have significantly contributed to climate change. The data from the Carbon Majors database highlights the disproportionate impact of these companies on the environment and the urgent need for action to address their emissions.",
+        "- Fossil fuel companies, whether state or private, play a key role in the emissions that drive global warming.\n- According to the Carbon Majors database, 100 existing fossil fuel companies (and eight that no longer exist) have produced almost a trillion tons of GHG emissions in 150 years.\n- These 100 companies are responsible for 71% of all GHG emissions since 1988.\n- In the Americas, the private companies responsible for the most emissions during this period, according to the database, are from the United States: ExxonMobil, Chevron, and Peabody.\n- The largest emitter amongst state-owned companies in the Americas is Mexican company Pemex, followed by Venezuelan company Petróleos de Venezuela, S.A.\n- Despite the fact that people with fewer resources, in particular from countries in the global South, do not make significant contributions to climate change, it is these people who are most affected by it.\n- Approximately half of the global population lives in areas that are \"very vulnerable\" to climate change, and it is people with considerable development constraints who are most exposed.\n- This disproportionately affects the human rights of people with fewer resources and greater risk in the context of climate change in the global South.\n- Between 2010 and 2020, human mortality due to climate disasters was 15 times higher in vulnerable regions and populations."
+      ],
+      "response_time": 138.02934789657593,
+      "error": false
+    },
+    {
+      "question": "Which private companies in the Americas are the largest GHG emitters according to the Carbon Majors database?",
+      "ground_truth": "The largest private companies in the Americas that are the largest GHG emitters according to the Carbon Majors database are ExxonMobil, Chevron, and Peabody.",
+      "answer": " As empresas privadas mais grandes emissoras de GHG nas Américas, de acordo com o Carbon Majors database, são ExxonMobil, Chevron e Peabody.\n[resposta], com base nos documentos.",
+      "sources": [
+        {
+          "content": "- Fossil fuel companies, whether state or private, play a key role in the emissions that drive global warming.\n- According to the Carbon Majors database, 100 existing fossil fuel companies (and eight ",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "The private companies responsible for the most emissions during this period, according to the database, are from the United States: ExxonMobil, Chevron and Peabody.\nThe largest emitter amongst state-o",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        },
+        {
+          "content": "The Carbon Majors database identifies a small group of companies responsible for the majority of global greenhouse gas emissions. These companies include major oil and gas producers, as well as coal m",
+          "source": "data/documents\\amnesty_qa_contexts.txt"
+        }
+      ],
+      "reference_contexts": [
+        "The issue of greenhouse gas emissions has become a major concern for environmentalists and policymakers alike, as the impact of climate change becomes more apparent. Private companies in the Americas play a significant role in contributing to these emissions, with some being identified as the largest emitters in the region according to the Carbon Majors database.",
+        "Reducing greenhouse gas emissions from private companies is a complex challenge that requires cooperation between governments, businesses, and consumers. Many companies are now taking steps to reduce their carbon footprint through initiatives such as investing in renewable energy, improving energy efficiency, and offsetting emissions through carbon credits.",
+        "The private companies responsible for the most emissions during this period, according to the database, are from the United States: ExxonMobil, Chevron and Peabody.\nThe largest emitter amongst state-owned companies in the Americas is Mexican company Pemex, followed by Venezuelan company Petróleos de Venezuela, S.A."
+      ],
+      "response_time": 87.68804860115051,
+      "error": false
+    }
+  ]
+}

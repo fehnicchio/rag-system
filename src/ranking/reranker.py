@@ -67,23 +67,34 @@ class DocumentReranker:
     # API pública
     # ─────────────────────────────────────────────────────────────────────────
 
+    # Score mínimo para aceitar um documento como relevante
+    MIN_RELEVANCE_SCORE = 0.10
+
     def rerank(self, query: str, documents: list, top_k: int = 3) -> list:
-        """
-        Re-rankear documentos pelo score de relevância real.
-
-        Args:
-            query:     pergunta do usuário
-            documents: lista de LangChain Document objects (candidatos do FAISS)
-            top_k:     quantos documentos retornar após o reranking
-
-        Returns:
-            Lista de Documents ordenada pelo score (mais relevante primeiro)
-        """
         if not documents:
             return []
 
         scored = self.rerank_with_scores(query, documents, top_k=top_k)
-        return [doc for doc, _score in scored]
+
+        # Filtrar docs abaixo do score mínimo
+        filtered = [(doc, score) for doc, score in scored if score >= self.MIN_RELEVANCE_SCORE]
+
+        if not filtered:
+            # Nenhum doc passou no threshold — retorna o melhor disponível
+            logger.warning(
+                f"⚠️  Nenhum doc acima de {self.MIN_RELEVANCE_SCORE:.2f}. "
+                f"Melhor score: {scored[0][1]:.4f} — usando mesmo assim."
+            )
+            filtered = scored[:1]
+
+        logger.info(
+            f"✅ Filtro de relevância: {len(filtered)}/{len(scored)} docs aceitos "
+            f"(threshold={self.MIN_RELEVANCE_SCORE:.2f})"
+        )
+
+        return [doc for doc, _score in filtered]
+
+    
 
     def rerank_with_scores(self, query: str, documents: list, top_k: int = 3) -> list:
         """

@@ -112,6 +112,19 @@ def load_squad_dataset(
 
 # ─── Preparar Documentos ──────────────────────────────────────────────────────
 
+def clean_evaluation_docs(docs_dir: str = "data/documents"):
+    """Remove docs anteriores para evitar contaminação."""
+    import shutil
+    docs_path = Path(docs_dir)
+    
+    # Remover apenas docs de avaliações anteriores
+    for f in docs_path.glob("squad_v2_contexts.txt"):
+        f.unlink()
+    for f in docs_path.glob("amnesty_qa_contexts.txt"):
+        f.unlink()
+    
+    logger.info("✅ Documentos de avaliação anteriores removidos")
+
 def prepare_squad_documents(
     questions: list[dict],
     docs_dir: str = "data/documents"
@@ -248,7 +261,7 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
 
         start = time.time()
         try:
-            response      = rag.query(q["question"])
+            response = rag.query(q["question"], knowledge_mode="concise")
             response_time = time.time() - start
 
             result = {
@@ -393,6 +406,7 @@ def main():
 
     # 2. Preparar documentos
     if not args.skip_build:
+        clean_evaluation_docs()
         logger.info("Preparando base de conhecimento com contextos SQuAD...")
         prepare_squad_documents(questions)
 

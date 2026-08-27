@@ -1,0 +1,427 @@
+{
+  "metadata": {
+    "timestamp": "2026-08-19T23:16:44.364862",
+    "dataset": "rajpurkar/squad_v2",
+    "topic": "technology",
+    "total_samples": 15,
+    "model": "mistral",
+    "ragas_used": false
+  },
+  "squad_metrics": {
+    "exact_match": 0.1333,
+    "f1_score": 0.3221,
+    "has_sources_rate": 1.0,
+    "avg_response_time": 77.16,
+    "total_questions": 15,
+    "errors": 0,
+    "success_rate": 1.0
+  },
+  "ragas_metrics": {},
+  "results": [
+    {
+      "question": "What branch of theoretical computer science deals with broadly classifying computational problems by difficulty and class of relationship?",
+      "ground_truth": "Computational complexity theory",
+      "all_answers": [
+        "Computational complexity theory",
+        "Computational complexity theory",
+        "Computational complexity theory"
+      ],
+      "answer": " Computational complexity theory",
+      "sources": [
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 125.61468601226807,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "By what main attribute are computational problems classified utilizing computational complexity theory? ",
+      "ground_truth": "inherent difficulty",
+      "all_answers": [
+        "inherent difficulty",
+        "their inherent difficulty",
+        "inherent difficulty"
+      ],
+      "answer": " Computational problems are classified utilizing computational complexity theory based on the inherent difficulty, quantified by the amount of resources needed to solve them, such as time and storage.",
+      "sources": [
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 77.39842391014099,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What is the term for a task that generally lends itself to being solved by a computer?",
+      "ground_truth": "computational problems",
+      "all_answers": [
+        "computational problems",
+        "A computational problem",
+        "computational problem"
+      ],
+      "answer": " A computational problem is the term for a task that generally lends itself to being solved by a computer.",
+      "sources": [
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "white-collar workers\nin the U.S.\"\n[\n294\n]\nFrom the early days of the development of artificial intelligence, there have been arguments, for example, those put forward by\nJoseph Weizenbaum\n, about whet",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        },
+        {
+          "content": "computational systems\nto perform tasks typically associated with\nhuman intelligence\n, such as\nlearning\n,\nreasoning\n,\nproblem-solving\n,\nperception\n, and\ndecision-making\n. It is a\nfield of research\nin\ne",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        }
+      ],
+      "response_time": 82.20367312431335,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What measure of a computational problem broadly defines the inherent difficulty of the solution?",
+      "ground_truth": "if its solution requires significant resources",
+      "all_answers": [
+        "if its solution requires significant resources",
+        "its solution requires significant resources",
+        "if its solution requires significant resources"
+      ],
+      "answer": " The measure of a computational problem that broadly defines the inherent difficulty of the solution is the amount of resources required to solve it, such as time and storage.",
+      "sources": [
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "When considering computational problems, a problem instance is a string over an alphabet. Usually, the alphabet is taken to be the binary alphabet (i.e., the set {0,1}), and thus the strings are bitst",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 52.56549692153931,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What method is used to intuitively assess or quantify the amount of resources required to solve a computational problem?",
+      "ground_truth": "mathematical models of computation",
+      "all_answers": [
+        "mathematical models of computation",
+        "mathematical models of computation",
+        "mathematical models of computation"
+      ],
+      "answer": " The method used to intuitively assess or quantify the amount of resources required to solve a computational problem is through the use of mathematical models of computation, as stated in the Computational_complexity_theory document. These models are used to study the problems and quantify the amount of resources needed to solve them, such as time and storage. Other complexity measures like communication, circuit complexity, and parallel computing are also used.",
+      "sources": [
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 98.16262912750244,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What are two basic primary resources used to guage complexity?",
+      "ground_truth": "time and storage",
+      "all_answers": [
+        "time and storage",
+        "time and storage",
+        "time and storage"
+      ],
+      "answer": " Time and storage.",
+      "sources": [
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 35.343815088272095,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What unit is measured to determine circuit complexity?",
+      "ground_truth": "number of gates in a circuit",
+      "all_answers": [
+        "number of gates in a circuit",
+        "number of gates in a circuit",
+        "number of gates"
+      ],
+      "answer": " The number of gates in a circuit is used to determine circuit complexity.",
+      "sources": [
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 53.465906381607056,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What practical role does defining the complexity of problems play in everyday computing?",
+      "ground_truth": "determine the practical limits on what computers can and cannot do",
+      "all_answers": [
+        "determine the practical limits on what computers can and cannot do",
+        "what computers can and cannot do",
+        "determine the practical limits on what computers can and cannot do"
+      ],
+      "answer": " The practical role of defining the complexity of problems in everyday computing is to determine the practical limits on what computers can and cannot do efficiently. By quantifying the amount of resources needed to solve a problem, such as time and storage, it helps developers to optimize algorithms and choose appropriate solutions, making computers more efficient and practical for everyday use.",
+      "sources": [
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 47.68454837799072,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What two fields of theoretical computer science closely mirror computational complexity theory?",
+      "ground_truth": "analysis of algorithms and computability theory",
+      "all_answers": [
+        "analysis of algorithms and computability theory",
+        "analysis of algorithms and computability theory",
+        "analysis of algorithms and computability theory"
+      ],
+      "answer": " The two fields of theoretical computer science that closely mirror computational complexity theory are analysis of algorithms and computability theory.",
+      "sources": [
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 73.18513536453247,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What field of computer science analyzes the resource requirements of a specific algorithm isolated unto itself within a given problem?",
+      "ground_truth": "analysis of algorithms",
+      "all_answers": [
+        "analysis of algorithms",
+        "analysis of algorithms",
+        "analysis of algorithms"
+      ],
+      "answer": " The field of computer science that analyzes the resource requirements of a specific algorithm isolated unto itself within a given problem is known as the Analysis of Algorithms.",
+      "sources": [
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 84.08411312103271,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What field of computer science analyzes all possible algorithms in aggregate to determine the resource requirements needed to solve to a given problem?  ",
+      "ground_truth": "computational complexity theory",
+      "all_answers": [
+        "computational complexity theory",
+        "computational complexity theory",
+        "computational complexity theory"
+      ],
+      "answer": " Computational complexity theory is the field of computer science that analyzes all possible algorithms in aggregate to determine the resource requirements needed to solve a given problem.",
+      "sources": [
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 84.22772479057312,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What field of computer science is primarily concerned with determining the likelihood of whether or not a problem can ultimately be solved using algorithms?",
+      "ground_truth": "computability theory",
+      "all_answers": [
+        "computability theory",
+        "computability theory",
+        "computability theory"
+      ],
+      "answer": " Computability theory is primarily concerned with determining the likelihood of whether or not a problem can ultimately be solved using algorithms.",
+      "sources": [
+        {
+          "content": "Closely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 55.68060612678528,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "In a computational problem, what can be described as a string over an alphabet?",
+      "ground_truth": "problem instance",
+      "all_answers": [
+        "problem instance",
+        "a problem instance",
+        "problem instance"
+      ],
+      "answer": " A string over an alphabet refers to a sequence of symbols chosen from a set, known as the alphabet. In the context provided, the string can be a bitstring, which is a sequence of 0s and 1s.",
+      "sources": [
+        {
+          "content": "When considering computational problems, a problem instance is a string over an alphabet. Usually, the alphabet is taken to be the binary alphabet (i.e., the set {0,1}), and thus the strings are bitst",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by i",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "response_time": 92.20839166641235,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What is the name of the alphabet is most commonly used in a problem instance?",
+      "ground_truth": "binary alphabet",
+      "all_answers": [
+        "binary alphabet",
+        "binary",
+        "binary"
+      ],
+      "answer": " The provided documents context does not mention the name of the alphabet that is most commonly used in a problem instance.",
+      "sources": [
+        {
+          "content": "When considering computational problems, a problem instance is a string over an alphabet. Usually, the alphabet is taken to be the binary alphabet (i.e., the set {0,1}), and thus the strings are bitst",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Y\n\" and \"There are\nsome\nX\ns that are\nY\ns\").\n[\n80\n]\nDeductive reasoning\nin logic is the process of\nproving\na new statement (\nconclusion\n) from other statements that are given and assumed to be true (th",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        },
+        {
+          "content": "corpus of text\nthat can be from the Internet. The pretraining consists of predicting the next\ntoken\n(a token being usually a word, subword, or punctuation). Throughout this pretraining, GPT models acc",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        }
+      ],
+      "response_time": 97.15322661399841,
+      "title": "Computational_complexity_theory",
+      "error": false
+    },
+    {
+      "question": "What is another term for the string of a problem instance?",
+      "ground_truth": "bitstrings",
+      "all_answers": [
+        "bitstrings",
+        "bitstrings",
+        "bitstrings"
+      ],
+      "answer": " In the provided context, the string of a problem instance is not explicitly referred to by another term. The documents mention bitstrings for problem instances, but they do not provide another term for the string of a problem instance.\n\n- In Portuguese: \"Não encontrei essa informação nos documentos carregados.\"\n- In English: \"I could not find this information in the provided documents.\"",
+      "sources": [
+        {
+          "content": "When considering computational problems, a problem instance is a string over an alphabet. Usually, the alphabet is taken to be the binary alphabet (i.e., the set {0,1}), and thus the strings are bitst",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "Computational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "from the problem.\n[\n82\n]\nIn the more general case of the clausal form of\nfirst-order logic\n,\nresolution\nis a single, axiom-free rule of inference, in which a problem is solved by proving a contradicti",
+          "source": "data/documents\\en.wikipedia.org_wiki_Artificial_intelligence.txt"
+        }
+      ],
+      "response_time": 98.40121364593506,
+      "title": "Computational_complexity_theory",
+      "error": false
+    }
+  ]
+}

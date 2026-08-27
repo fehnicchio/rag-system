@@ -2,8 +2,6 @@
 """
 Backend FastAPI do RAG Q&A System.
 
-Substitui a interface Streamlit (app.py) por uma API REST consumida pelo
-frontend estático em static/ (HTML/CSS/JS, visual inspirado no Claude.ai).
 
 Rodar:
     python server.py

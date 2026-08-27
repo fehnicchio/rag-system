@@ -64,6 +64,19 @@ def load_amnesty_dataset(n_samples: int = None) -> list[dict]:
 
 # ─── Preparar documentos do dataset ──────────────────────────────────────────
 
+def clean_evaluation_docs(docs_dir: str = "data/documents"):
+    """Remove docs de avaliações anteriores para evitar contaminação."""
+    docs_path = Path(docs_dir)
+    removed = 0
+
+    for pattern in ["squad_v2_contexts.txt", "amnesty_qa_contexts.txt"]:
+        for f in docs_path.glob(pattern):
+            f.unlink()
+            removed += 1
+            logger.info(f"🗑️  Removido: {f.name}")
+
+    logger.info(f"✅ {removed} doc(s) de avaliação removido(s)")
+
 def prepare_dataset_documents(questions: list[dict], docs_dir: str = "data/documents") -> int:
     """
     Extrai os contextos do dataset e salva como documentos
@@ -189,7 +202,7 @@ def compute_ragas_metrics(results: list[dict]) -> dict:
     """Avaliação avançada com RAGAS usando Ollama local."""
     try:
         from ragas import evaluate
-        from ragas.metrics import faithfulness, answer_relevancy, context_precision
+        from ragas.metrics.collections import faithfulness, answer_relevancy, context_precision
         from ragas.llms import LangchainLLMWrapper
         from ragas.embeddings import LangchainEmbeddingsWrapper
         from langchain_ollama import OllamaLLM, OllamaEmbeddings
@@ -385,7 +398,9 @@ def main():
     questions = load_amnesty_dataset(n_samples=args.samples)
 
     # 2. Preparar documentos (contextos do dataset)
+    
     if not args.skip_build:
+        clean_evaluation_docs()
         logger.info("\nPreparando base de conhecimento com contextos do dataset...")
         n_docs = prepare_dataset_documents(questions)
         logger.info(f"  {n_docs} contextos salvos como documentos")
