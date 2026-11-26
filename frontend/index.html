@@ -784,7 +784,7 @@ let state = {
   sidebarOpen:    true,
   trayOpen:       false,
   selectedModel:  'mistral',
-  selectedMode:   'docs_and_general',
+  selectedMode:   'docs_only',
   availableModels: {},
   availableModes:  {},
   messages:       [],   // {id, role, text, sources, interactionId, modelUsed, mode, fromCache, elapsed}
@@ -806,22 +806,24 @@ async function init() {
     state.availableModels = modelsRes.models || {};
     state.availableModes  = modelsRes.modes  || {};
     state.selectedModel   = modelsRes.default_model || 'mistral';
-    state.selectedMode    = modelsRes.default_mode  || 'docs_and_general';
+    state.selectedMode    = modelsRes.default_mode  || 'docs_only';
 
     renderModelGrid();
     renderModeGrid();
     updateToggleLabel();
 
-    if (statusRes.initialized) {
-      state.systemReady = statusRes.system_ready;
-      state.selectedModel = statusRes.model || state.selectedModel;
-      state.selectedMode  = statusRes.knowledge_mode || state.selectedMode;
-      updateStatusUI(statusRes);
-      setInitStatus('Inicializando RAG...');
+    // Atualiza estado com o que o servidor já carregou via lifespan
+    state.systemReady   = statusRes.system_ready   || false;
+    state.selectedModel = statusRes.model          || state.selectedModel;
+    state.selectedMode  = statusRes.knowledge_mode || state.selectedMode;
+    updateStatusUI(statusRes);
+
+    if (!statusRes.initialized) {
+      // lifespan falhou — tenta inicializar manualmente
+      setInitStatus('Inicializando sistema...');
       await initRAG();
     } else {
-      setInitStatus('Inicializando sistema pela primeira vez...');
-      await initRAG();
+      setInitStatus('Sistema carregado!');
     }
 
     await refreshDocList();
@@ -840,7 +842,9 @@ async function initRAG() {
       knowledge_mode: state.selectedMode,
     });
     updateStatusUI(res.status);
-    state.systemReady = res.status?.system_ready || false;
+    state.systemReady   = res.status?.system_ready   || false;
+    state.selectedModel = res.status?.model          || state.selectedModel;
+    state.selectedMode  = res.status?.knowledge_mode || state.selectedMode;
   } catch (e) {
     updateStatusUI(null, e.message);
   }
@@ -878,7 +882,7 @@ function updateStatusUI(status, errMsg=null) {
   if (status.system_ready) {
     dot.className   = 'status-dot ready';
     label.textContent = 'Sistema pronto';
-  } else if (status.initialized) {
+  } else if (status.initialized || status.success) {
     dot.className   = 'status-dot warn';
     label.textContent = 'Sem índice';
   } else {
@@ -1027,7 +1031,7 @@ async function sendQuestion() {
       modelUsed:     res.model_used,
       mode:          res.knowledge_mode,
       fromCache:     res.from_cache,
-      elapsed:       res.elapsed_sec,
+      elapsed:       res.elapsed_sec || res.response_time,
     };
     appendMessage(msg);
 
@@ -1245,7 +1249,8 @@ async function refreshDocList() {
     const badge = document.getElementById('doc-count-badge');
     badge.textContent = res.count;
     badge.style.display = res.count > 0 ? '' : 'none';
-    list.innerHTML = res.documents.map(d => `
+    const docs = (res.documents || []).map(d => typeof d === 'string' ? {name: d} : d);
+    list.innerHTML = docs.map(d => `
       <div class="file-item">
         <span class="fi-icon">${docIcon(d.name)}</span>
         <span class="fi-name">${escHtml(d.name)}</span>
@@ -1317,8 +1322,8 @@ async function refreshStats() {
     document.getElementById('st-helpful').textContent  = (d.helpful_rate != null ? d.helpful_rate.toFixed(0) + '%' : '—');
     document.getElementById('st-thumbsup').textContent = d.helpful_count ?? '—';
     document.getElementById('st-thumbsdn').textContent = d.not_helpful_count ?? '—';
-    document.getElementById('st-cached').textContent   = d.cache?.cached_responses ?? '—';
-    document.getElementById('st-hitrate').textContent  = (d.cache?.hit_rate != null ? d.cache.hit_rate.toFixed(0) + '%' : '—');
+    document.getElementById('st-cached').textContent   = d.cache?.cached_responses ?? d.cached_responses ?? '—';
+    document.getElementById('st-hitrate').textContent  = (d.cache?.hit_rate != null ? d.cache.hit_rate.toFixed(0) + '%' : (d.hit_rate != null ? d.hit_rate.toFixed(0) + '%' : '—'));
   } catch {}
 }
 

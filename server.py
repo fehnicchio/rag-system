@@ -2,7 +2,6 @@
 """
 Backend FastAPI do RAG Q&A System.
 
-
 Rodar:
     python server.py
     # ou
@@ -15,6 +14,7 @@ import sys
 import time
 import logging
 import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional, List
 
@@ -36,11 +36,86 @@ logging.basicConfig(
 )
 logger = logging.getLogger("server")
 
-BASE_DIR = Path(__file__).parent
-STATIC_DIR = BASE_DIR / "static"
-DOCS_DIR = "data/documents"
+BASE_DIR  = Path(__file__).parent
+FRONT_DIR = BASE_DIR / "frontend"   # pasta do index.html
+DOCS_DIR  = "data/documents"
 
-app = FastAPI(title="RAG Q&A System API", version="1.0.0")
+# ─── Modelos e modos disponíveis ──────────────────────────────────────────────
+AVAILABLE_MODELS = {
+    'mistral': {
+        'label': 'Mistral 7B',
+        'icon': '⚡',
+        'description': 'Rápido e eficiente. Ótimo para perguntas diretas.',
+    },
+    'llama2': {
+        'label': 'Llama 2 7B',
+        'icon': '🦙',
+        'description': 'Meta AI. Boa cobertura geral e raciocínio.',
+    },
+    'neural-chat': {
+        'label': 'Neural Chat',
+        'icon': '🧠',
+        'description': 'Otimizado para conversas e explicações detalhadas.',
+    },
+    'openchat': {
+        'label': 'OpenChat 3.5',
+        'icon': '💬',
+        'description': 'Leve e rápido. Bom para respostas concisas.',
+    },
+    'deepseek-r1': {
+        'label': 'DeepSeek R1',
+        'icon': '🔍',
+        'description': 'Excelente raciocínio e análise de documentos.',
+    },
+}
+
+KNOWLEDGE_MODES = {
+    'docs_only': {
+        'label': 'Apenas documentos',
+        'description': 'Responde somente com base nos documentos. Mais preciso e confiável.',
+        'icon': '📄',
+    },
+    'hybrid': {
+        'label': 'Documentos + Geral',
+        'description': 'Usa documentos como prioridade e complementa com conhecimento da IA.',
+        'icon': '🌐',
+    },
+}
+
+
+# ─── Estado global ────────────────────────────────────────────────────────────
+class AppState:
+    def __init__(self):
+        self.rag_system = None
+        self.db          = RAGDatabase()
+        self.cache       = CacheManager()
+        self.selected_model  = 'mistral'
+        self.knowledge_mode  = 'docs_only'
+        self.feedback_submitted = set()
+
+
+state = AppState()
+
+
+# ─── Lifespan: auto-inicializa ao subir o servidor ───────────────────────────
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("🚀 Inicializando RAGSystem automaticamente...")
+    try:
+        from src.rag_system import RAGSystem
+        state.rag_system = RAGSystem(
+            model_name=state.selected_model,
+            knowledge_mode=state.knowledge_mode,
+        )
+        logger.info("✅ RAGSystem pronto.")
+    except Exception as e:
+        logger.error(f"⚠️  RAGSystem não iniciado no startup: {e}")
+        logger.info("   O frontend detectará e tentará reinicializar via /api/init.")
+    yield
+    logger.info("🔴 Servidor encerrando.")
+
+
+app = FastAPI(title="RAG Q&A System API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,86 +124,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ─── Modelos e modos disponíveis (mesmos do app.py Streamlit) ─────────────────
-AVAILABLE_MODELS = {
-    'mistral': {
-        'label': 'Mistral 7B',
-        'icon': '⚡',
-        'desc': 'Rápido e eficiente. Ótimo para perguntas diretas.',
-        'speed': 'Rápido',
-    },
-    'llama2': {
-        'label': 'Llama 2 7B',
-        'icon': '🦙',
-        'desc': 'Meta AI. Boa cobertura geral e raciocínio.',
-        'speed': 'Médio',
-    },
-    'neural-chat': {
-        'label': 'Neural Chat',
-        'icon': '🧠',
-        'desc': 'Otimizado para conversas e explicações detalhadas.',
-        'speed': 'Médio',
-    },
-    'openchat': {
-        'label': 'OpenChat 3.5',
-        'icon': '💬',
-        'desc': 'Leve e rápido. Bom para respostas concisas.',
-        'speed': 'Muito rápido',
-    },
-    'deepseek-r1': {
-        'label': 'DeepSeek R1',
-        'icon': '🔍',
-        'desc': 'Excelente raciocínio e análise de documentos.',
-        'speed': 'Lento',
-    },
-}
-
-KNOWLEDGE_MODES = {
-    'docs_only': {
-        'label': 'Apenas documentos',
-        'desc': 'Responde somente com base nos documentos carregados. Mais preciso e confiável.',
-        'icon': '📄',
-    },
-    'hybrid': {
-        'label': 'Documentos + Conhecimento geral',
-        'desc': 'Usa documentos como prioridade e complementa com conhecimento geral da IA.',
-        'icon': '🌐',
-    },
-}
-
-
-# ─── Estado global do processo (equivalente ao st.session_state) ─────────────
-class AppState:
-    def __init__(self):
-        self.rag_system = None
-        self.db = RAGDatabase()
-        self.cache = CacheManager()
-        self.selected_model = 'mistral'
-        self.knowledge_mode = 'docs_only'
-        self.feedback_submitted = set()
-
-
-state = AppState()
-
 
 # ─── Schemas ──────────────────────────────────────────────────────────────────
-class InitializeRequest(BaseModel):
-    model_name: Optional[str] = None
+class InitRequest(BaseModel):
+    model_name:     Optional[str] = None
+    knowledge_mode: Optional[str] = None
 
 
 class QueryRequest(BaseModel):
-    question: str
+    question:       str
+    model_name:     Optional[str] = None
     knowledge_mode: Optional[str] = None
+    use_cache:      bool = True
 
 
 class FeedbackRequest(BaseModel):
     interaction_id: int
-    is_helpful: Optional[bool] = None
-    comment: Optional[str] = None
-
-
-class ScrapeRequest(BaseModel):
-    url: str
+    is_helpful:     Optional[bool] = None
+    comment:        Optional[str]  = None
 
 
 class ModelChangeRequest(BaseModel):
@@ -139,143 +152,234 @@ class ModeChangeRequest(BaseModel):
     mode: str
 
 
-# ─── Status / configuração ────────────────────────────────────────────────────
-@app.get("/api/status")
-def get_status():
-    status = state.rag_system.get_status() if state.rag_system else None
-    docs = list_documents(DOCS_DIR)
-    return {
-        "initialized": state.rag_system is not None,
-        "system_ready": bool(status and status["system_ready"]),
-        "vector_store_ready": bool(status and status["vector_store_ready"]),
-        "model": state.selected_model,
-        "knowledge_mode": state.knowledge_mode,
-        "documents_count": len(docs),
-        "documents": [os.path.basename(d) for d in docs],
-    }
+class ScrapeRequest(BaseModel):
+    url: str
 
 
+# ─── /api/models — retorna modelos E modos (o frontend espera os dois) ───────
 @app.get("/api/models")
 def get_models():
-    return {"models": AVAILABLE_MODELS, "selected": state.selected_model}
-
-@app.get("/api/models/check")
-def check_installed_models():
-    """Verifica quais modelos estão instalados no Ollama."""
-    import subprocess
-    
-    installed = []
-    
-    try:
-        result = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        
-        if result.returncode == 0:
-            lines = result.stdout.strip().split("\n")
-            # Pular header
-            for line in lines[1:]:
-                if line.strip():
-                    model_name = line.split()[0].split(":")[0]  # Remove tag :latest
-                    installed.append(model_name.lower())
-    
-    except Exception as e:
-        logger.warning(f"Não foi possível verificar modelos Ollama: {e}")
-    
-    # Mapear quais modelos disponíveis estão instalados
-    models_status = {}
-    for key, data in AVAILABLE_MODELS.items():
-        models_status[key] = {
-            **data,
-            "installed": any(key in m for m in installed) or any(m in key for m in installed)
-        }
-    
     return {
-        "models": models_status,
-        "installed_raw": installed,
-        "selected": state.selected_model
+        "models":        AVAILABLE_MODELS,
+        "modes":         KNOWLEDGE_MODES,
+        "default_model": state.selected_model,
+        "default_mode":  state.knowledge_mode,
     }
 
 
-@app.get("/api/knowledge-modes")
-def get_modes():
-    return {"modes": KNOWLEDGE_MODES, "selected": state.knowledge_mode}
+# ─── /api/status ─────────────────────────────────────────────────────────────
+@app.get("/api/status")
+def get_status():
+    s = state.rag_system.get_status() if state.rag_system else None
+    docs = list_documents(DOCS_DIR)
+    return {
+        "initialized":      state.rag_system is not None,
+        "system_ready":     bool(s and s["system_ready"]),
+        "vector_store_ready": bool(s and s["vector_store_ready"]),
+        "model":            state.selected_model,
+        "knowledge_mode":   state.knowledge_mode,
+        "documents_count":  len(docs),
+        "documents":        [os.path.basename(d) for d in docs],
+    }
 
 
-@app.post("/api/initialize")
-def initialize(req: InitializeRequest):
+# ─── /api/init — inicialização manual (fallback se lifespan falhou) ──────────
+@app.post("/api/init")
+def initialize(req: InitRequest):
     try:
-        from src.rag_system import RAGSystem  # import pesado só quando necessário
-        model = req.model_name or state.selected_model
-        state.rag_system = RAGSystem(model_name=model)
+        from src.rag_system import RAGSystem
+        model = req.model_name     or state.selected_model
+        mode  = req.knowledge_mode or state.knowledge_mode
+        state.rag_system    = RAGSystem(model_name=model, knowledge_mode=mode)
         state.selected_model = model
+        state.knowledge_mode = mode
         return {"success": True, "status": state.rag_system.get_status()}
     except Exception as e:
-        logger.exception("Erro ao inicializar o sistema")
+        logger.exception("Erro ao inicializar")
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ─── /api/build ───────────────────────────────────────────────────────────────
 @app.post("/api/build")
 def build_knowledge_base():
     if not state.rag_system:
-        raise HTTPException(status_code=400, detail="Inicialize o sistema primeiro.")
+        raise HTTPException(status_code=400, detail="Sistema não inicializado.")
     success = state.rag_system.build_knowledge_base()
     if not success:
-        raise HTTPException(
-            status_code=500,
-            detail="Falha ao construir a base. Verifique se há documentos em data/documents/."
-        )
+        raise HTTPException(status_code=500, detail="Falha ao construir a base. Verifique data/documents/.")
     return {"success": True, "status": state.rag_system.get_status()}
 
 
-# ─── Documentos ────────────────────────────────────────────────────────────────
+# ─── /api/query ───────────────────────────────────────────────────────────────
+@app.post("/api/query")
+def query(req: QueryRequest):
+    question = (req.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Pergunta vazia.")
+    if not state.rag_system or not state.rag_system.get_status()["system_ready"]:
+        raise HTTPException(status_code=400, detail="Sistema não está pronto. Construa a base de conhecimento primeiro.")
+
+    # Permite trocar modelo/modo por query sem mudar o estado global
+    if req.model_name and req.model_name != state.selected_model:
+        try:
+            state.rag_system.change_model(req.model_name)
+            state.selected_model = req.model_name
+        except Exception:
+            pass
+
+    mode = req.knowledge_mode or state.knowledge_mode
+
+    # Cache semântico
+    from_cache = False
+    if req.use_cache:
+        cached = state.cache.get_semantic(question)
+        if cached:
+            answer       = cached["answer"]
+            sources      = cached["sources"]
+            elapsed      = 0.0
+            from_cache   = True
+            model_label  = "cache"
+            interaction_id = state.db.save_interaction(
+                question=question, answer=answer, sources=sources, model_used=model_label
+            )
+            return {
+                "answer":         answer,
+                "sources":        sources,
+                "interaction_id": interaction_id,
+                "elapsed_sec":    elapsed,
+                "from_cache":     True,
+                "knowledge_mode": mode,
+                "model_used":     model_label,
+            }
+
+    start  = time.time()
+    result = state.rag_system.query(question, knowledge_mode=mode)
+    elapsed = round(time.time() - start, 2)
+
+    answer  = result["answer"]
+    sources = result["sources"]
+
+    state.cache.set(question=question, answer=answer, sources=sources)
+
+    interaction_id = state.db.save_interaction(
+        question=question, answer=answer, sources=sources, model_used=state.selected_model
+    )
+
+    return {
+        "answer":         answer,
+        "sources":        sources,
+        "interaction_id": interaction_id,
+        "elapsed_sec":    elapsed,
+        "from_cache":     False,
+        "knowledge_mode": mode,
+        "model_used":     state.selected_model,
+    }
+
+
+# ─── /api/feedback ────────────────────────────────────────────────────────────
+@app.post("/api/feedback")
+def submit_feedback(req: FeedbackRequest):
+    has_rating  = req.is_helpful is not None
+    has_comment = bool(req.comment and req.comment.strip())
+    if not has_rating and not has_comment:
+        raise HTTPException(status_code=400, detail="Adicione uma avaliação ou comentário.")
+
+    state.db.save_feedback(
+        interaction_id=req.interaction_id,
+        is_helpful=req.is_helpful,
+        comment=(req.comment or "").strip(),
+    )
+    return {"success": True}
+
+
+# ─── /api/documents ───────────────────────────────────────────────────────────
 @app.get("/api/documents")
 def get_documents():
     docs = list_documents(DOCS_DIR)
-    return {"documents": [os.path.basename(d) for d in docs], "count": len(docs)}
+    names = [os.path.basename(d) for d in docs]
+    return {"documents": [{"name": n} for n in names], "count": len(names)}
 
 
-@app.post("/api/documents/upload")
-async def upload_documents(files: List[UploadFile] = File(...)):
+@app.post("/api/upload")
+async def upload_files(files: List[UploadFile] = File(...)):
     allowed = {".pdf", ".txt", ".docx", ".md"}
-    dest_dir = Path(DOCS_DIR)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-
+    dest    = Path(DOCS_DIR)
+    dest.mkdir(parents=True, exist_ok=True)
     saved, rejected = [], []
     for f in files:
         ext = Path(f.filename).suffix.lower()
         if ext not in allowed:
             rejected.append(f.filename)
             continue
-        content = await f.read()
-        (dest_dir / f.filename).write_bytes(content)
+        (dest / f.filename).write_bytes(await f.read())
         saved.append(f.filename)
+    return {"saved": saved, "rejected": rejected, "total": len(saved)}
 
-    return {"saved": saved, "rejected": rejected, "count": len(saved)}
+
+# ─── /api/stats ───────────────────────────────────────────────────────────────
+@app.get("/api/stats")
+def get_stats():
+    stats = state.db.get_statistics()
+    cache_stats = state.cache.get_statistics()
+    return {
+        "total_interactions": stats.get("total_interactions", 0),
+        "helpful_count":      stats.get("helpful_count", 0),
+        "not_helpful_count":  stats.get("not_helpful_count", 0),
+        "helpful_rate":       stats.get("helpful_rate", 0),
+        "cache": {
+            "cached_responses": cache_stats.get("total_cached", 0),
+            "hit_rate":         cache_stats.get("hit_rate", 0),
+        },
+    }
 
 
-@app.post("/api/scrape")
-def scrape_url(req: ScrapeRequest):
-    if not state.rag_system:
-        raise HTTPException(status_code=400, detail="Inicialize o sistema primeiro.")
+@app.post("/api/cache/clear")
+def cache_clear():
+    state.cache.clear()
+    return {"success": True}
+
+
+# ─── /api/learning ────────────────────────────────────────────────────────────
+@app.get("/api/learning/status")
+def learning_status():
     try:
-        from src.scraper.web_scraper import WebScraper
-        scraper = WebScraper()
-        data = scraper.scrape_url(req.url)
-        if not data:
-            raise HTTPException(status_code=422, detail="Não foi possível extrair conteúdo dessa URL.")
-        fp = scraper.save_to_document(data, documents_dir=DOCS_DIR)
-        return {"success": True, "file": os.path.basename(fp)}
-    except HTTPException:
-        raise
+        from src.learning.learning_store import LearningStore
+        store   = LearningStore()
+        summary = store.get_summary()
+        pending = state.db.get_unprocessed_feedback_count()
+        return {
+            "rules_count":    summary.get("rules_count", 0),
+            "examples_count": summary.get("examples_count", 0),
+            "pending_feedback": pending,
+        }
+    except Exception as e:
+        return {"rules_count": 0, "examples_count": 0, "pending_feedback": 0, "error": str(e)}
+
+
+@app.post("/api/learn")
+def run_learning():
+    try:
+        from src.learning.feedback_learner import FeedbackLearner
+        learner = FeedbackLearner(ollama_model=state.selected_model)
+        result  = learner.analyze_feedback()
+        if state.rag_system and state.rag_system.llm_chain:
+            state.rag_system.llm_chain.reload_learning()
+        return {"success": True, **result}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ─── Configurações ─────────────────────────────────────────────────────────────
+@app.post("/api/learning/reset")
+def reset_learning():
+    try:
+        from src.learning.learning_store import LearningStore
+        LearningStore().reset()
+        return {"success": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ─── /api/settings ────────────────────────────────────────────────────────────
 @app.post("/api/settings/model")
 def change_model(req: ModelChangeRequest):
     if req.model not in AVAILABLE_MODELS:
@@ -285,7 +389,7 @@ def change_model(req: ModelChangeRequest):
         try:
             state.rag_system.change_model(req.model)
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Modelo salvo, mas falha ao trocar em runtime: {e}")
+            raise HTTPException(status_code=500, detail=f"Modelo salvo, falha em runtime: {e}")
     return {"success": True, "model": req.model}
 
 
@@ -302,229 +406,14 @@ def change_mode(req: ModeChangeRequest):
     return {"success": True, "mode": req.mode}
 
 
-# ─── Query (com cache semântico) ──────────────────────────────────────────────
-@app.post("/api/query")
-def query(req: QueryRequest):
-    question = (req.question or "").strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="Pergunta vazia.")
-    if not state.rag_system or not state.rag_system.get_status()["system_ready"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Sistema não está pronto. Inicialize e construa a base de conhecimento primeiro."
-        )
-
-    mode = req.knowledge_mode or state.knowledge_mode
-
-    # Cache semântico: reaproveita respostas de perguntas com sentido equivalente
-    cached = state.cache.get_semantic(question)
-
-    if cached:
-        answer = cached["answer"]
-        sources = cached["sources"]
-        response_time = 0.0
-        from_cache = True
-        similarity = cached.get("similarity")
-        model_label = "cache"
-    else:
-        start = time.time()
-        result = state.rag_system.query(question, knowledge_mode=mode)
-        response_time = time.time() - start
-        answer = result["answer"]
-        sources = result["sources"]
-        state.cache.set(question=question, answer=answer, sources=sources)
-        from_cache = False
-        similarity = None
-        model_label = state.selected_model
-
-    interaction_id = state.db.save_interaction(
-        question=question, answer=answer, sources=sources, model_used=model_label
-    )
-
-    return {
-        "question": question,
-        "answer": answer,
-        "sources": sources,
-        "interaction_id": interaction_id,
-        "response_time": response_time,
-        "from_cache": from_cache,
-        "similarity": similarity,
-    }
-
-
-# ─── Feedback ──────────────────────────────────────────────────────────────────
-@app.post("/api/feedback")
-def submit_feedback(req: FeedbackRequest):
-    has_rating  = req.is_helpful is not None
-    has_comment = bool(req.comment and req.comment.strip())
-
-    if not has_rating and not has_comment:
-        raise HTTPException(status_code=400, detail="Adicione uma avaliação ou comentário.")
-
-    # Verificar se interaction_id existe
-    recent = state.db.get_recent_interactions(limit=999999)
-    valid_ids = {row[0] for row in recent}
-    if req.interaction_id not in valid_ids:
-        raise HTTPException(status_code=404, detail=f"Interação {req.interaction_id} não encontrada.")
-
-    state.db.save_feedback(
-        interaction_id=req.interaction_id,
-        is_helpful=req.is_helpful,
-        comment=(req.comment or "").strip(),
-    )
-    state.feedback_submitted.add(req.interaction_id)
-    return {"success": True}
-
-@app.post("/api/feedback")
-async def save_feedback(request: FeedbackRequest):
-    """Salvar feedback do usuário."""
-    try:
-        # Validar se interaction_id existe no banco
-        recent = state.db.get_recent_interactions(limit=10000)
-        valid_ids = {row[0] for row in recent}  # IDs existentes
-
-        if request.interaction_id not in valid_ids:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Interação {request.interaction_id} não encontrada"
-            )
-
-        # Validar que tem rating ou comentário
-        has_rating  = request.is_helpful is not None
-        has_comment = bool(request.comment and request.comment.strip())
-
-        if not has_rating and not has_comment:
-            raise HTTPException(
-                status_code=400,
-                detail="Forneça uma avaliação ou comentário"
-            )
-
-        state.db.save_feedback(
-            interaction_id=request.interaction_id,
-            is_helpful=request.is_helpful,
-            comment=request.comment
-        )
-
-        return {"status": "ok", "message": "Feedback salvo com sucesso"}
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Erro ao salvar feedback: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-# ─── Histórico ─────────────────────────────────────────────────────────────────
-@app.get("/api/history")
-def get_history(limit: int = 20):
-    rows = state.db.get_recent_interactions(limit=limit)
-    return {
-        "history": [
-            {"id": r[0], "question": r[1], "answer": r[2], "timestamp": r[3]}
-            for r in reversed(rows)
-        ]
-    }
-
-
-# ─── Cache ─────────────────────────────────────────────────────────────────────
-@app.get("/api/cache/stats")
-def cache_stats():
-    return state.cache.get_statistics()
-
-
-@app.post("/api/cache/clear")
-def cache_clear():
-    state.cache.clear()
-    return {"success": True}
-
-
-# ─── Aprendizado contínuo ──────────────────────────────────────────────────────
-@app.get("/api/learning/summary")
-def learning_summary():
-    try:
-        from src.learning.learning_store import LearningStore
-        store = LearningStore()
-        summary = store.get_summary()
-        pending = state.db.get_unprocessed_feedback_count()
-        return {
-            "available": True,
-            "rules_count": summary["rules_count"],
-            "examples_count": summary["examples_count"],
-            "pending_feedback": pending,
-            "rules": store.load_rules(),
-            "examples": store.load_examples(limit=5),
-        }
-    except Exception as e:
-        return {"available": False, "error": str(e)}
-
-
-@app.post("/api/learning/analyze")
-def learning_analyze():
-    try:
-        from src.learning.feedback_learner import FeedbackLearner
-        learner = FeedbackLearner(ollama_model=state.selected_model)
-        result = learner.analyze_feedback()
-        if state.rag_system and state.rag_system.llm_chain:
-            state.rag_system.llm_chain.reload_learning()
-        return {"success": True, **result}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-# ─── Dashboard / estatísticas ──────────────────────────────────────────────────
-def _query_db(sql: str, params=()):
-    conn = sqlite3.connect(state.db.db_path)
-    conn.row_factory = sqlite3.Row
-    cur = conn.cursor()
-    cur.execute(sql, params)
-    rows = [dict(r) for r in cur.fetchall()]
-    conn.close()
-    return rows
-
-
-@app.get("/api/dashboard")
-def dashboard():
-    stats = state.db.get_statistics()
-    cache_statistics = state.cache.get_statistics()
-
-    feedback_over_time = _query_db("""
-        SELECT DATE(f.timestamp) AS day,
-               SUM(CASE WHEN f.is_helpful = 1 THEN 1 ELSE 0 END) AS helpful,
-               SUM(CASE WHEN f.is_helpful = 0 THEN 1 ELSE 0 END) AS not_helpful
-        FROM feedback f
-        WHERE f.is_helpful IS NOT NULL
-        GROUP BY day ORDER BY day
-    """)
-    questions_per_day = _query_db("""
-        SELECT DATE(timestamp) AS day, COUNT(*) AS total
-        FROM interactions GROUP BY day ORDER BY day
-    """)
-    models_used = _query_db("""
-        SELECT model_used, COUNT(*) AS total FROM interactions
-        GROUP BY model_used ORDER BY total DESC
-    """)
-    recent = _query_db("""
-        SELECT SUBSTR(question,1,80) AS question, SUBSTR(answer,1,140) AS answer,
-               model_used, timestamp
-        FROM interactions ORDER BY timestamp DESC LIMIT 8
-    """)
-
-    return {
-        "kpis": stats,
-        "cache": cache_statistics,
-        "feedback_over_time": feedback_over_time,
-        "questions_per_day": questions_per_day,
-        "models_used": models_used,
-        "recent_interactions": recent,
-    }
-
-
-# ─── Frontend estático ─────────────────────────────────────────────────────────
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-
-
+# ─── Frontend ─────────────────────────────────────────────────────────────────
 @app.get("/")
 def index():
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(str(FRONT_DIR / "index.html"))
+
+# Serve arquivos estáticos da pasta frontend (CSS, JS, imagens, se houver)
+if FRONT_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONT_DIR)), name="static")
 
 
 if __name__ == "__main__":
