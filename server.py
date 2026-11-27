@@ -97,17 +97,23 @@ class AppState:
 state = AppState()
 
 
-# ─── Lifespan: auto-inicializa ao subir o servidor ───────────────────────────
+# ─── Lifespan: auto-inicializa e carrega índice se já existir ────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("🚀 Inicializando RAGSystem automaticamente...")
+    logger.info("🚀 Inicializando RAGSystem...")
     try:
         from src.rag_system import RAGSystem
         state.rag_system = RAGSystem(
             model_name=state.selected_model,
             knowledge_mode=state.knowledge_mode,
         )
-        logger.info("✅ RAGSystem pronto.")
+        # Se já existe índice FAISS salvo, o sistema já está pronto
+        # (RAGSystem.__init__ tenta carregar o índice automaticamente)
+        s = state.rag_system.get_status()
+        if s["system_ready"]:
+            logger.info("✅ RAGSystem pronto — índice FAISS carregado do disco.")
+        elif s["initialized"] if "initialized" in s else True:
+            logger.info("✅ RAGSystem inicializado — sem índice ainda. Use 'Construir Base'.")
     except Exception as e:
         logger.error(f"⚠️  RAGSystem não iniciado no startup: {e}")
         logger.info("   O frontend detectará e tentará reinicializar via /api/init.")
@@ -404,6 +410,112 @@ def change_mode(req: ModeChangeRequest):
         except Exception:
             pass
     return {"success": True, "mode": req.mode}
+
+
+# ─── Google Drive ─────────────────────────────────────────────────────────────
+from src.connectors.google_drive import GoogleDriveConnector
+_drive = GoogleDriveConnector(docs_dir=DOCS_DIR)
+
+
+@app.get("/api/drive/status")
+def drive_status():
+    return _drive.get_status()
+
+
+@app.get("/api/drive/auth")
+def drive_auth():
+    if not _drive.has_credentials_file():
+        raise HTTPException(
+            status_code=400,
+            detail="Arquivo config/google_credentials.json não encontrado. "
+                   "Configure as credenciais OAuth2 do Google primeiro."
+        )
+    url = _drive.get_auth_url()
+    return {"auth_url": url}
+
+
+@app.get("/api/drive/callback")
+def drive_callback(code: str):
+    success = _drive.handle_callback(code)
+    if not success:
+        raise HTTPException(status_code=400, detail="Falha na autorização OAuth2.")
+    # Redireciona de volta para o frontend
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/?drive_connected=1")
+
+
+@app.get("/api/drive/files")
+def drive_list_files(folder_id: Optional[str] = None):
+    if not _drive.is_authenticated():
+        raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
+    return {"files": _drive.list_files(folder_id=folder_id)}
+
+
+@app.post("/api/drive/sync")
+def drive_sync(folder_id: Optional[str] = None):
+    if not _drive.is_authenticated():
+        raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
+    result = _drive.sync(folder_id=folder_id)
+    return result
+
+
+@app.post("/api/drive/disconnect")
+def drive_disconnect():
+    _drive.revoke()
+    return {"success": True}
+
+
+# ─── Confluence ────────────────────────────────────────────────────────────────
+from src.connectors.confluence import ConfluenceConnector
+_confluence = ConfluenceConnector(docs_dir=DOCS_DIR)
+
+
+class ConfluenceConfigRequest(BaseModel):
+    url:   str
+    email: str
+    token: str
+
+
+@app.get("/api/confluence/status")
+def confluence_status():
+    return _confluence.get_status()
+
+
+@app.post("/api/confluence/config")
+def confluence_config(req: ConfluenceConfigRequest):
+    _confluence.save_config(req.url, req.email, req.token)
+    status = _confluence.get_status()
+    if not status["connected"]:
+        raise HTTPException(status_code=400, detail="Configuração salva, mas não foi possível conectar. Verifique URL, email e token.")
+    return {"success": True, "status": status}
+
+
+@app.get("/api/confluence/spaces")
+def confluence_spaces():
+    if not _confluence.is_configured():
+        raise HTTPException(status_code=400, detail="Confluence não configurado.")
+    return {"spaces": _confluence.list_spaces()}
+
+
+@app.get("/api/confluence/pages")
+def confluence_pages(space_key: str, limit: int = 50):
+    if not _confluence.is_configured():
+        raise HTTPException(status_code=400, detail="Confluence não configurado.")
+    return {"pages": _confluence.list_pages(space_key, limit=limit)}
+
+
+@app.post("/api/confluence/sync")
+def confluence_sync(space_key: str, max_pages: int = 100):
+    if not _confluence.is_configured():
+        raise HTTPException(status_code=400, detail="Confluence não configurado.")
+    return _confluence.sync_space(space_key, max_pages=max_pages)
+
+
+@app.post("/api/confluence/sync-page")
+def confluence_sync_page(page_id: str):
+    if not _confluence.is_configured():
+        raise HTTPException(status_code=400, detail="Confluence não configurado.")
+    return _confluence.sync_page(page_id)
 
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────

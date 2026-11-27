@@ -1,5 +1,13 @@
 [
   {
+    "question": "Quais documentos estão carregados?",
+    "bad_answer": " The document loaded is about the limitations of Recurrent Neural Networks (RNNs) and their applications in Natural Language Processing (NLP).",
+    "good_answer": "Os documentos carregados são:\n\n1. Limitations of Recurrent Neural Networks (RNNs) and their applications in Natural Language Processing (NLP)\n\n2. Another document title\n\n3. A third document title\n\n4. And so on... (continua a lista com os outros documentos carregados)",
+    "feedback_comment": "Pedi quais documentos, era para listar todos os que estão carregados, de forma direta como uma lista",
+    "interaction_id": 31,
+    "created_at": "2026-11-26T19:51:06.312462"
+  },
+  {
     "question": "O que é a evoluservices?",
     "bad_answer": " Evoluservices é a empresa mencionada nos documentos.",
     "good_answer": "Evoluservices é uma empresa especializada em fornecer soluções de melhoria de respostas de sistemas RAG (Red, Amber, Green), com foco em ajudar organizações a melhorar a eficiência e a transparência de suas comunicações sobre o estado de seus projetos e processos.",

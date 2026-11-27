@@ -31,6 +31,11 @@ pyyaml
 numpy>=1.24.0
 pandas>=2.0.0
 
+# ── Google Drive (opcional — só necessário se usar integração Drive) ──
+google-auth>=2.0.0
+google-auth-oauthlib>=1.0.0
+google-api-python-client>=2.0.0
+
 # ── Dev ───────────────────────────────────────────────────────────────
 pytest
 

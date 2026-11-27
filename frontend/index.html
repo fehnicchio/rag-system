@@ -591,6 +591,12 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
         <span class="btn-icon">📄</span> Documentos
         <span class="btn-badge" id="doc-count-badge" style="display:none"></span>
       </button>
+      <button class="sidebar-btn" id="sb-drive" onclick="openPanel('drive-panel')">
+        <span class="btn-icon">☁️</span> Google Drive
+      </button>
+      <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
+        <span class="btn-icon">📘</span> Confluence
+      </button>
       <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
         <span class="btn-icon">📊</span> Estatísticas
       </button>
@@ -770,6 +776,139 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
       <button class="btn-primary" id="learn-btn" onclick="runLearning()">
         🔍 Analisar e Aprender
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Google Drive panel -->
+<div class="panel-overlay" id="drive-panel" onclick="handleOverlayClick(event,'drive-panel')">
+  <div class="panel" onclick="event.stopPropagation()">
+    <h2>☁️ Google Drive <button class="panel-close" onclick="closePanel('drive-panel')">✕</button></h2>
+
+    <div id="drive-not-configured" style="display:none">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+        Para conectar o Google Drive, você precisa configurar as credenciais OAuth2.
+        Baixe o arquivo <code>google_credentials.json</code> do Google Cloud Console e
+        salve em <code>config/google_credentials.json</code>.
+      </p>
+      <a href="https://console.cloud.google.com/apis/credentials" target="_blank"
+         style="color:var(--accent);font-size:13px">→ Abrir Google Cloud Console</a>
+    </div>
+
+    <div id="drive-not-authed" style="display:none">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+        Autorize o acesso ao Google Drive para sincronizar documentos.
+      </p>
+      <button class="btn-primary" onclick="driveAuth()">🔑 Autorizar com Google</button>
+    </div>
+
+    <div id="drive-authed" style="display:none">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+        <span class="status-dot ready"></span>
+        <span style="font-size:13px;color:var(--green)">Conectado ao Google Drive</span>
+        <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
+                onclick="driveDisconnect()">Desconectar</button>
+      </div>
+
+      <div style="margin-bottom:12px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
+          ID da pasta (opcional — deixe vazio para sincronizar tudo)
+        </label>
+        <input id="drive-folder-id" type="text" placeholder="ID da pasta do Drive"
+               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+      </div>
+
+      <div id="drive-files-list" style="margin-bottom:16px;max-height:200px;overflow-y:auto;display:none">
+        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Arquivos encontrados</div>
+        <div id="drive-files-inner"></div>
+      </div>
+
+      <div style="display:flex;gap:8px">
+        <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="driveListFiles()">
+          🔍 Listar arquivos
+        </button>
+        <button class="btn-primary" id="drive-sync-btn" onclick="driveSync()">
+          🔄 Sincronizar documentos
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Confluence panel -->
+<div class="panel-overlay" id="confluence-panel" onclick="handleOverlayClick(event,'confluence-panel')">
+  <div class="panel" onclick="event.stopPropagation()">
+    <h2>📘 Confluence <button class="panel-close" onclick="closePanel('confluence-panel')">✕</button></h2>
+
+    <div id="confluence-not-configured">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+        Configure o acesso ao Confluence com seu token de API.
+      </p>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+            URL do Confluence
+          </label>
+          <input id="cf-url" type="text" placeholder="https://sua-empresa.atlassian.net"
+                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+            Email / Usuário
+          </label>
+          <input id="cf-email" type="text" placeholder="seu@email.com"
+                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+            Token de API
+            <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank"
+               style="color:var(--accent);font-size:11px;margin-left:6px">→ Gerar token</a>
+          </label>
+          <input id="cf-token" type="password" placeholder="Token de API Atlassian"
+                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+        </div>
+      </div>
+      <button class="btn-primary" onclick="confluenceSaveConfig()">🔗 Conectar</button>
+    </div>
+
+    <div id="confluence-configured" style="display:none">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+        <span class="status-dot ready"></span>
+        <span id="cf-connected-label" style="font-size:13px;color:var(--green)">Conectado</span>
+        <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
+                onclick="confluenceDisconnect()">Reconfigurar</button>
+      </div>
+
+      <div style="margin-bottom:12px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
+          Espaço para sincronizar
+        </label>
+        <select id="cf-space-select"
+                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                       border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          <option value="">Selecione um espaço...</option>
+        </select>
+      </div>
+
+      <div style="display:flex;gap:8px">
+        <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="confluenceListPages()">
+          📋 Ver páginas
+        </button>
+        <button class="btn-primary" id="cf-sync-btn" onclick="confluenceSync()">
+          🔄 Sincronizar espaço
+        </button>
+      </div>
+
+      <div id="cf-pages-list" style="margin-top:12px;max-height:200px;overflow-y:auto;display:none">
+        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas do espaço</div>
+        <div id="cf-pages-inner"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -1387,9 +1526,11 @@ function clearHistory() {
 // ── Panels ─────────────────────────────────────────────────────────────────────
 function openPanel(id) {
   document.getElementById(id).classList.add('open');
-  if (id === 'stats-panel')  refreshStats();
-  if (id === 'learn-panel')  refreshLearningStatus();
-  if (id === 'upload-panel') refreshDocList();
+  if (id === 'stats-panel')      refreshStats();
+  if (id === 'learn-panel')      refreshLearningStatus();
+  if (id === 'upload-panel')     refreshDocList();
+  if (id === 'drive-panel')      refreshDriveStatus();
+  if (id === 'confluence-panel') refreshConfluenceStatus();
 }
 function closePanel(id) {
   document.getElementById(id).classList.remove('open');
@@ -1441,6 +1582,135 @@ document.addEventListener('keydown', e => {
     document.querySelectorAll('.panel-overlay.open').forEach(p => p.classList.remove('open'));
   }
 });
+
+// ── Google Drive ──────────────────────────────────────────────────────────────
+async function refreshDriveStatus() {
+  try {
+    const s = await apiFetch('/api/drive/status');
+    document.getElementById('drive-not-configured').style.display = s.configured ? 'none' : '';
+    document.getElementById('drive-not-authed').style.display     = (s.configured && !s.authenticated) ? '' : 'none';
+    document.getElementById('drive-authed').style.display         = s.authenticated ? '' : 'none';
+  } catch {}
+}
+
+async function driveAuth() {
+  try {
+    const r = await apiFetch('/api/drive/auth');
+    window.open(r.auth_url, '_blank');
+    toast('Autorize no browser e volte aqui. Aguardando...', 'success');
+    setTimeout(refreshDriveStatus, 5000);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function driveDisconnect() {
+  await apiFetch('/api/drive/disconnect', 'POST');
+  toast('Google Drive desconectado.', 'success');
+  refreshDriveStatus();
+}
+
+async function driveListFiles() {
+  const folderId = document.getElementById('drive-folder-id').value.trim() || null;
+  try {
+    const r = await apiFetch('/api/drive/files' + (folderId ? `?folder_id=${folderId}` : ''));
+    const inner = document.getElementById('drive-files-inner');
+    document.getElementById('drive-files-list').style.display = '';
+    inner.innerHTML = r.files.map(f => `
+      <div class="file-item">
+        <span class="fi-icon">${docIcon(f.name)}</span>
+        <span class="fi-name">${escHtml(f.name)}</span>
+        <span style="font-size:10.5px;color:var(--text-dim);margin-left:auto">${f.ext}</span>
+      </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim)">Nenhum arquivo compatível</div>';
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function driveSync() {
+  const folderId = document.getElementById('drive-folder-id').value.trim() || null;
+  const btn = document.getElementById('drive-sync-btn');
+  btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
+  try {
+    const r = await apiFetch('/api/drive/sync' + (folderId ? `?folder_id=${folderId}` : ''), 'POST');
+    toast(`✅ ${r.total} arquivo(s) sincronizado(s) do Drive!`, 'success');
+    refreshDocList();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar documentos'; }
+}
+
+// ── Confluence ─────────────────────────────────────────────────────────────────
+async function refreshConfluenceStatus() {
+  try {
+    const s = await apiFetch('/api/confluence/status');
+    document.getElementById('confluence-not-configured').style.display = s.connected ? 'none' : '';
+    document.getElementById('confluence-configured').style.display     = s.connected ? '' : 'none';
+    if (s.connected) {
+      document.getElementById('cf-connected-label').textContent = `Conectado — ${s.url}`;
+      await confluenceLoadSpaces();
+    }
+  } catch {}
+}
+
+async function confluenceSaveConfig() {
+  const url   = document.getElementById('cf-url').value.trim();
+  const email = document.getElementById('cf-email').value.trim();
+  const token = document.getElementById('cf-token').value.trim();
+  if (!url || !email || !token) { toast('Preencha todos os campos.', 'error'); return; }
+  try {
+    await apiFetch('/api/confluence/config', 'POST', {url, email, token});
+    toast('✅ Confluence conectado!', 'success');
+    refreshConfluenceStatus();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function confluenceDisconnect() {
+  document.getElementById('confluence-configured').style.display     = 'none';
+  document.getElementById('confluence-not-configured').style.display = '';
+}
+
+async function confluenceLoadSpaces() {
+  try {
+    const r   = await apiFetch('/api/confluence/spaces');
+    const sel = document.getElementById('cf-space-select');
+    sel.innerHTML = '<option value="">Selecione um espaço...</option>' +
+      r.spaces.map(s => `<option value="${s.key}">${escHtml(s.name)} (${s.key})</option>`).join('');
+  } catch {}
+}
+
+async function confluenceListPages() {
+  const key = document.getElementById('cf-space-select').value;
+  if (!key) { toast('Selecione um espaço.', 'error'); return; }
+  try {
+    const r     = await apiFetch(`/api/confluence/pages?space_key=${key}`);
+    const inner = document.getElementById('cf-pages-inner');
+    document.getElementById('cf-pages-list').style.display = '';
+    inner.innerHTML = r.pages.map(p => `
+      <div class="file-item">
+        <span class="fi-icon">📋</span>
+        <span class="fi-name">${escHtml(p.title)}</span>
+        <button class="fb-btn" style="margin-left:auto;font-size:11px"
+                onclick="confluenceSyncPage('${p.id}', '${escHtml(p.title)}')">↓</button>
+      </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim)">Nenhuma página</div>';
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function confluenceSync() {
+  const key = document.getElementById('cf-space-select').value;
+  if (!key) { toast('Selecione um espaço.', 'error'); return; }
+  const btn = document.getElementById('cf-sync-btn');
+  btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
+  try {
+    const r = await apiFetch(`/api/confluence/sync?space_key=${key}`, 'POST');
+    toast(`✅ ${r.total} página(s) sincronizada(s) do Confluence!`, 'success');
+    refreshDocList();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar espaço'; }
+}
+
+async function confluenceSyncPage(pageId, title) {
+  try {
+    const r = await apiFetch(`/api/confluence/sync-page?page_id=${pageId}`, 'POST');
+    toast(`✅ "${title}" sincronizado!`, 'success');
+    refreshDocList();
+  } catch (e) { toast(e.message, 'error'); }
+}
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
 init();

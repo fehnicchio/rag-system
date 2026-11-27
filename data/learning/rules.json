@@ -46,5 +46,53 @@
     "source": "Análise de 1 feedbacks em 2026-11-06",
     "created_at": "2026-11-06T11:14:04.566225",
     "active": true
+  },
+  {
+    "rule": "1. Forneça respostas diretas e claras quando solicitado a listar documentos.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "2. Use uma estrutura organizada e legível para apresentar listas de documentos.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "3. Cite a fonte do documento quando fornecer informações sobre ele.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "4. Utilize termos e linguagem simples e intuitiva.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "5. Proporcione respostas completas e detalhadas, evitando respostas curtas ou ambiguas.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "6. Se houver erros ou falhas no processamento de informações, forneça uma resposta de erro adequada e sugestões para solução.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "7. Use exemplos ou casos de uso para ilustrar conceitos complexos.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
+  },
+  {
+    "rule": "8. Ofereça opções de ajuda adicionais ou recursos de apoio quando necessário.",
+    "source": "Análise de 1 feedbacks em 2026-11-26",
+    "created_at": "2026-11-26T19:50:02.761992",
+    "active": true
   }
 ]
