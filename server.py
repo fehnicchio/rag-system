@@ -10,6 +10,7 @@ Rodar:
 Abra http://localhost:8000
 """
 import os
+import json
 import sys
 import time
 import logging
@@ -22,7 +23,7 @@ from typing import Optional, List
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -43,6 +44,18 @@ DOCS_DIR  = "data/documents"
 
 # ─── Modelos e modos disponíveis ──────────────────────────────────────────────
 AVAILABLE_MODELS = {
+    # Modelos de 2025 (Qwen3): seguem melhor a regra de responder só com base
+    # nos documentos. O raciocínio (<think>) é desligado em llm_chain.py.
+    'qwen3:8b': {
+        'label': 'Qwen3 8B',
+        'icon': '🎯',
+        'description': 'Mais preciso. Mesma faixa de velocidade do Mistral 7B. ~5 GB de RAM.',
+    },
+    'qwen3:4b': {
+        'label': 'Qwen3 4B',
+        'icon': '🚀',
+        'description': 'Cerca de 2× mais rápido em CPU, com qualidade próxima do Mistral 7B. ~2,5 GB de RAM.',
+    },
     'mistral': {
         'label': 'Mistral 7B',
         'icon': '⚡',
@@ -125,6 +138,9 @@ def _rebuild_after_sync(source: str = "sync"):
             )
         success = state.rag_system.build_knowledge_base()
         if success:
+            # A base mudou: respostas em cache podem citar documentos que
+            # saíram ou ignorar os que entraram.
+            state.cache.clear()
             state.rebuild_status  = "done"
             state.rebuild_message = f"Base reconstruída com sucesso após {source}."
             logger.info("✅ Auto-rebuild concluído.")
@@ -203,10 +219,6 @@ class ModeChangeRequest(BaseModel):
     mode: str
 
 
-class ScrapeRequest(BaseModel):
-    url: str
-
-
 # ─── /api/models — retorna modelos E modos (o frontend espera os dois) ───────
 @app.get("/api/models")
 def get_models():
@@ -255,9 +267,19 @@ def initialize(req: InitRequest):
 def build_knowledge_base():
     if not state.rag_system:
         raise HTTPException(status_code=400, detail="Sistema não inicializado.")
-    success = state.rag_system.build_knowledge_base()
+    with state.rebuild_lock:
+        if state.rebuild_status == "running":
+            raise HTTPException(status_code=409, detail="Já existe um rebuild em andamento.")
+        state.rebuild_status = "running"
+    try:
+        success = state.rag_system.build_knowledge_base()
+    except Exception:
+        state.rebuild_status = "error"
+        raise
     if not success:
+        state.rebuild_status = "error"
         raise HTTPException(status_code=500, detail="Falha ao construir a base. Verifique data/documents/.")
+    state.cache.clear()
     state.rebuild_status  = "done"
     state.rebuild_message = "Base construída manualmente."
     return {"success": True, "status": state.rag_system.get_status()}
@@ -273,8 +295,8 @@ def build_status():
 
 
 # ─── /api/query ───────────────────────────────────────────────────────────────
-@app.post("/api/query")
-def query(req: QueryRequest):
+def _prepare_query(req: "QueryRequest") -> tuple:
+    """Valida a pergunta, aplica troca de modelo e retorna (question, mode)."""
     question = (req.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Pergunta vazia.")
@@ -289,30 +311,40 @@ def query(req: QueryRequest):
         except Exception:
             pass
 
-    mode = req.knowledge_mode or state.knowledge_mode
+    return question, req.knowledge_mode or state.knowledge_mode
 
-    # Cache semântico
-    from_cache = False
-    if req.use_cache:
-        cached = state.cache.get_semantic(question)
-        if cached:
-            answer       = cached["answer"]
-            sources      = cached["sources"]
-            elapsed      = 0.0
-            from_cache   = True
-            model_label  = "cache"
-            interaction_id = state.db.save_interaction(
-                question=question, answer=answer, sources=sources, model_used=model_label
-            )
-            return {
-                "answer":         answer,
-                "sources":        sources,
-                "interaction_id": interaction_id,
-                "elapsed_sec":    elapsed,
-                "from_cache":     True,
-                "knowledge_mode": mode,
-                "model_used":     model_label,
-            }
+
+def _cached_response(question: str, mode: str, use_cache: bool):
+    """Resposta do cache semântico (no formato do /api/query) ou None."""
+    if not use_cache:
+        return None
+    cached = state.cache.get_semantic(
+        question, knowledge_mode=mode, model_name=state.selected_model
+    )
+    if not cached:
+        return None
+    interaction_id = state.db.save_interaction(
+        question=question, answer=cached["answer"], sources=cached["sources"], model_used="cache"
+    )
+    return {
+        "answer":         cached["answer"],
+        "sources":        cached["sources"],
+        "interaction_id": interaction_id,
+        "elapsed_sec":    0.0,
+        "timings":        {},
+        "from_cache":     True,
+        "knowledge_mode": mode,
+        "model_used":     "cache",
+    }
+
+
+@app.post("/api/query")
+def query(req: QueryRequest):
+    question, mode = _prepare_query(req)
+
+    cached = _cached_response(question, mode, req.use_cache)
+    if cached:
+        return cached
 
     start  = time.time()
     result = state.rag_system.query(
@@ -322,15 +354,26 @@ def query(req: QueryRequest):
     )
     elapsed = round(time.time() - start, 2)
 
-    answer  = result["answer"]
-    sources = result["sources"]
+    if result.get("error"):
+        # Erro (ex.: Ollama fora do ar): antes a mensagem de erro era salva
+        # no cache e devolvida como "resposta" nas perguntas seguintes.
+        raise HTTPException(status_code=503, detail=result["answer"])
 
-    # Atualiza histórico de conversa
+    return _finish_query(
+        question, result["answer"], result["sources"], mode, elapsed, result.get("timings")
+    )
+
+
+def _finish_query(question, answer, sources, mode, elapsed, timings=None) -> dict:
+    """Histórico, cache e banco — comum a /api/query e /api/query/stream."""
     state.chat_history.append({"question": question, "answer": answer})
     if len(state.chat_history) > state.MAX_HISTORY:
         state.chat_history = state.chat_history[-state.MAX_HISTORY:]
 
-    state.cache.set(question=question, answer=answer, sources=sources)
+    state.cache.set(
+        question=question, answer=answer, sources=sources,
+        knowledge_mode=mode, model_name=state.selected_model,
+    )
 
     interaction_id = state.db.save_interaction(
         question=question, answer=answer, sources=sources, model_used=state.selected_model
@@ -341,10 +384,47 @@ def query(req: QueryRequest):
         "sources":        sources,
         "interaction_id": interaction_id,
         "elapsed_sec":    elapsed,
+        "timings":        timings or {},
         "from_cache":     False,
         "knowledge_mode": mode,
         "model_used":     state.selected_model,
     }
+
+
+# ─── /api/query/stream ────────────────────────────────────────────────────────
+@app.post("/api/query/stream")
+def query_stream(req: QueryRequest):
+    """
+    Igual a /api/query, mas a resposta chega aos poucos (NDJSON: um JSON por linha).
+      {"type": "token", "text": "..."}         — pedaço da resposta
+      {"type": "done", ...campos do /api/query} — fim (já salvo em cache/banco)
+      {"type": "error", "detail": "..."}       — falha (nada é salvo)
+    O tempo total é o mesmo; o que muda é a primeira palavra aparecer em segundos.
+    """
+    question, mode = _prepare_query(req)  # erros de validação → HTTP 400 normal
+
+    def events():
+        cached = _cached_response(question, mode, req.use_cache)
+        if cached:
+            yield json.dumps({"type": "done", **cached}, ensure_ascii=False) + "\n"
+            return
+
+        start = time.time()
+        for event in state.rag_system.query_stream(
+            question,
+            knowledge_mode=mode,
+            chat_history=state.chat_history[-state.MAX_HISTORY:],
+        ):
+            if event["type"] == "done":
+                elapsed = round(time.time() - start, 2)
+                final = _finish_query(
+                    question, event["answer"], event["sources"], mode, elapsed, event.get("timings")
+                )
+                yield json.dumps({"type": "done", **final}, ensure_ascii=False) + "\n"
+            else:
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
 # ─── /api/feedback ────────────────────────────────────────────────────────────
@@ -354,6 +434,8 @@ def submit_feedback(req: FeedbackRequest):
     has_comment = bool(req.comment and req.comment.strip())
     if not has_rating and not has_comment:
         raise HTTPException(status_code=400, detail="Adicione uma avaliação ou comentário.")
+    if not state.db.interaction_exists(req.interaction_id):
+        raise HTTPException(status_code=404, detail="Interação não encontrada.")
 
     state.db.save_feedback(
         interaction_id=req.interaction_id,
@@ -394,14 +476,15 @@ def delete_document(filename: str):
     if remaining:
         threading.Thread(target=_rebuild_after_sync, args=("delete",), daemon=True).start()
     else:
-        # Sem documentos — reseta o sistema
+        # Sem documentos — reseta o sistema e descarta respostas antigas
         state.rebuild_status  = "idle"
         state.rebuild_message = ""
+        state.cache.clear()
         if state.rag_system:
             try:
                 state.rag_system.reset()
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Erro ao resetar RAGSystem: {e}")
     return {"success": True, "deleted": safe, "rebuild_started": bool(remaining)}
 
 
@@ -412,12 +495,14 @@ async def upload_files(files: List[UploadFile] = File(...)):
     dest.mkdir(parents=True, exist_ok=True)
     saved, rejected = [], []
     for f in files:
-        ext = Path(f.filename).suffix.lower()
-        if ext not in allowed:
+        # Só o nome do arquivo: impede path traversal ("../../server.py")
+        name = Path(f.filename or "").name
+        ext = Path(name).suffix.lower()
+        if not name or ext not in allowed:
             rejected.append(f.filename)
             continue
-        (dest / f.filename).write_bytes(await f.read())
-        saved.append(f.filename)
+        (dest / name).write_bytes(await f.read())
+        saved.append(name)
     if saved:
         threading.Thread(target=_rebuild_after_sync, args=("upload",), daemon=True).start()
     return {"saved": saved, "rejected": rejected, "total": len(saved), "rebuild_started": bool(saved)}
@@ -434,7 +519,7 @@ def get_stats():
         "not_helpful_count":  stats.get("not_helpful_count", 0),
         "helpful_rate":       stats.get("helpful_rate", 0),
         "cache": {
-            "cached_responses": cache_stats.get("total_cached", 0),
+            "cached_responses": cache_stats.get("cached_responses", 0),
             "hit_rate":         cache_stats.get("hit_rate", 0),
         },
     }
@@ -480,7 +565,7 @@ def run_learning():
 def reset_learning():
     try:
         from src.learning.learning_store import LearningStore
-        LearningStore().reset()
+        LearningStore().clear_all()  # reset() não existe: a rota sempre dava 500
         return {"success": True}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

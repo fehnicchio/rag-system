@@ -388,6 +388,8 @@ def main():
                         help="Pular construção da base")
     parser.add_argument("--output",      type=str,   default=None,
                         help="Arquivo de saída JSON")
+    parser.add_argument("--model",       type=str,   default="mistral",
+                        help="Modelo Ollama (ex.: mistral, qwen3:8b, qwen3:4b)")
     args = parser.parse_args()
 
     logger.info("=" * 65)
@@ -415,7 +417,7 @@ def main():
     from src.rag_system import RAGSystem
 
     try:
-        rag = RAGSystem()
+        rag = RAGSystem(model_name=args.model)
     except Exception as e:
         logger.error(f"Erro: {e}")
         sys.exit(1)

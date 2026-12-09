@@ -105,6 +105,16 @@ class RAGDatabase:
         conn.commit()
         conn.close()
     
+    def interaction_exists(self, interaction_id) -> bool:
+        """Indica se a interação existe (para validar feedback)."""
+        conn = sqlite3.connect(self.db_path)
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM interactions WHERE id = ?", (interaction_id,))
+            return cursor.fetchone() is not None
+        finally:
+            conn.close()
+
     def get_statistics(self):
         """Retornar estatísticas gerais"""
         conn = sqlite3.connect(self.db_path)
@@ -125,7 +135,7 @@ class RAGDatabase:
             'total_interactions': total,
             'helpful_count': helpful,
             'not_helpful_count': not_helpful,
-            'helpful_rate': (helpful / (helpful + not_helpful) * 100) if (helpful + not_helpful) > 0 else 0
+            'helpful_rate': (helpful / (helpful + not_helpful) * 100) if (helpful + not_helpful) > 0 else 0.0
         }
     
     def get_recent_interactions(self, limit=10):

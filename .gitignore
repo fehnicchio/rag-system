@@ -34,4 +34,14 @@ data/embeddings/
 *.log
 .pytest_cache/
 .coverage
-htmlcov/data/learning/*.json
+htmlcov/
+
+# Dados de runtime (gerados localmente, não versionar)
+data/*.db
+data/learning/*.json
+
+# Credenciais dos conectores (gravadas pelo próprio sistema)
+config/confluence_config.json
+config/google_credentials.json
+config/google_token.json
+config/drive_flow_state.json

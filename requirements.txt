@@ -1,10 +1,10 @@
-# ── Core LangChain (versões compatíveis entre si) ─────────────────────
-langchain>=0.2.0
-langchain-core>=0.2.0
-langchain-community>=0.2.0
-langchain-huggingface>=0.1.0
-langchain-ollama>=0.1.0
-langchain-text-splitters>=0.2.0
+# ── Core LangChain (série 1.x — versões compatíveis entre si) ─────────
+# O pacote "langchain" não é importado pelo projeto; só os abaixo.
+langchain-core>=1.0,<2.0
+langchain-community>=0.4,<1.0
+langchain-huggingface>=1.0,<2.0
+langchain-ollama>=1.0,<2.0   # tem reasoning=False (desliga o <think> do Qwen3)
+langchain-text-splitters>=1.0,<2.0
 
 # ── Embeddings ────────────────────────────────────────────────────────
 sentence-transformers>=3.0.0
@@ -36,7 +36,10 @@ google-auth>=2.0.0
 google-auth-oauthlib>=1.0.0
 google-api-python-client>=2.0.0
 
+# ── Avaliação (evaluation/evaluate_squad.py) ──────────────────────────
+datasets
+
 # ── Dev ───────────────────────────────────────────────────────────────
 pytest
+httpx   # TestClient do FastAPI (tests/test_server.py)
 
-# streamlit==1.31.1  # interface antiga (substituída pelo frontend HTML em static/ + server.py)

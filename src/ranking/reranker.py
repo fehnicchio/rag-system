@@ -27,6 +27,9 @@ class DocumentReranker:
     #   'cross-encoder/ms-marco-electra-base'
     DEFAULT_MODEL = 'cross-encoder/ms-marco-MiniLM-L-6-v2'
 
+    # Limite de entrada do modelo, em tokens (não caracteres).
+    MAX_LENGTH_TOKENS = 512
+
     def __init__(self, model_name: str = DEFAULT_MODEL):
         """
         Inicializar o Cross-Encoder.
@@ -37,7 +40,8 @@ class DocumentReranker:
         try:
             from sentence_transformers import CrossEncoder
             logger.info(f"Carregando Cross-Encoder: {model_name}")
-            self.model = CrossEncoder(model_name)
+            # max_length em TOKENS: o próprio CrossEncoder trunca pares longos.
+            self.model = CrossEncoder(model_name, max_length=self.MAX_LENGTH_TOKENS)
             self.model_name = model_name
             self._use_cross_encoder = True
             logger.info("✅ Cross-Encoder carregado com sucesso")
@@ -140,15 +144,10 @@ class DocumentReranker:
         similarity entre embeddings independentes.
         """
         try:
-            pairs = []
-            for doc in documents:
-                content = doc.page_content
-                # Cross-Encoders têm limite de tokens; representamos documentos
-                # longos com início + fim para não perder contexto do final.
-                if len(content) > 512:
-                    half = 256
-                    content = content[:half] + " [...] " + content[-half:]
-                pairs.append([query, content])
+            # O chunk vai inteiro: o limite do modelo é em tokens e o
+            # CrossEncoder já trunca pelo max_length. O corte antigo por
+            # caracteres (512) descartava o meio de chunks de 800 chars.
+            pairs = [[query, doc.page_content] for doc in documents]
 
             scores = self.model.predict(pairs)  # ndarray de floats
 

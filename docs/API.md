@@ -97,9 +97,29 @@ Faz uma pergunta ao sistema RAG.
   ],
   "interaction_id": 42,
   "from_cache": false,
-  "response_time": 57.2
+  "elapsed_sec": 31.5,
+  "timings": {"retrieval_sec": 0.4, "generation_sec": 31.1}
 }
 ```
+
+Se o LLM falhar (ex.: Ollama fora do ar), retorna **503** e nada é salvo no cache.
+
+### `POST /api/query/stream`
+Mesmo body do `/api/query`, mas a resposta chega aos poucos, em **NDJSON**
+(um objeto JSON por linha). O tempo total é o mesmo; a primeira palavra
+aparece em poucos segundos. É a rota usada pelo frontend.
+
+```
+{"type": "token", "text": "RAG é "}
+{"type": "token", "text": "uma técnica..."}
+{"type": "done", "answer": "RAG é uma técnica...", "sources": [...], "interaction_id": 42,
+ "elapsed_sec": 31.5, "timings": {"retrieval_sec": 0.4, "first_token_sec": 2.1, "generation_sec": 31.1},
+ "from_cache": false, "knowledge_mode": "docs_only", "model_used": "mistral"}
+```
+
+Em caso de falha durante a geração, a última linha é
+`{"type": "error", "detail": "..."}` e nada é salvo.
+Respostas do cache chegam como uma única linha `done`.
 
 ---
 

@@ -154,14 +154,16 @@ open http://localhost:8000/docs
 rag-system/
 ├── server.py                  # Backend FastAPI
 ├── setup.py                   # Script de setup e health check
-├── static/
-│   ├── index.html             # Frontend principal
-│   ├── css/style.css          # Estilos
-│   └── js/app.js              # Lógica do frontend
+├── frontend/
+│   └── index.html             # Frontend (HTML + CSS + JS)
 ├── src/
 │   ├── rag_system.py          # Sistema RAG principal
 │   ├── cache/
 │   │   └── cache_manager.py  # Cache semântico
+│   ├── connectors/
+│   │   ├── confluence.py      # Sync com Confluence
+│   │   ├── google_drive.py    # Sync com Google Drive
+│   │   └── web_scraper.py     # Web scraping (URL única ou crawling)
 │   ├── database/
 │   │   └── models.py          # SQLite (interações + feedback)
 │   ├── embeddings/
@@ -175,15 +177,14 @@ rag-system/
 │   │   └── reranker.py        # Cross-Encoder Re-ranker
 │   ├── retrieval/
 │   │   └── vector_store.py    # FAISS Vector Store
-│   ├── scraper/
-│   │   └── web_scraper.py     # Web Scraping
 │   └── utils.py               # Utilitários
 ├── evaluation/
 │   ├── evaluate_rag.py        # Avaliação com Amnesty QA
 │   └── evaluate_squad.py      # Avaliação com SQuAD 2.0
 ├── tests/
-│   ├── test_modules.py        # Testes de módulos (21 testes)
-│   └── test_server.py         # Testes da API (23 testes)
+│   ├── test_modules.py        # Testes de módulos
+│   ├── test_retrieval_pipeline.py  # Pool FAISS, reranker, índice, histórico, cache
+│   └── test_server.py         # Testes da API
 ├── docs/
 │   └── API.md                 # Documentação da API REST
 ├── config/

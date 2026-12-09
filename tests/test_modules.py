@@ -136,44 +136,39 @@ class TestDatabase:
 class TestWebScraper:
 
     @pytest.fixture
-    def scraper(self):
-        from src.scraper.web_scraper import WebScraper
-        return WebScraper()
+    def scraper(self, tmp_path):
+        from src.connectors.web_scraper import WebScraperConnector
+        return WebScraperConnector(docs_dir=str(tmp_path))
 
     def test_invalid_url(self, scraper):
         """URL inválida deve retornar None."""
-        result = scraper.scrape_url("url-invalida")
-        assert result is None
+        assert scraper.fetch_page("url-invalida") is None
 
     def test_scrape_wikipedia(self, scraper):
         """Wikipedia deve funcionar."""
-        result = scraper.scrape_url(
-            "https://en.wikipedia.org/wiki/Artificial_intelligence"
-        )
-        if result:  # Pode falhar sem internet
-            assert "title"   in result
-            assert "content" in result
-            assert len(result["content"]) > 100
+        path = scraper.save_page("https://en.wikipedia.org/wiki/Artificial_intelligence")
+        if path:  # Pode falhar sem internet
+            assert path.exists()
+            assert len(path.read_text(encoding="utf-8")) > 100
 
     def test_create_filename(self, scraper):
         """Filename deve ser válido."""
-        filename = scraper._create_filename("https://example.com/article/test")
+        filename = scraper._safe_filename("https://example.com/article/test")
         assert "/" not in filename
         assert "\\" not in filename
         assert filename.endswith(".txt")
 
-    def test_save_document(self, scraper, tmp_path):
-        """Deve salvar documento no diretório correto."""
-        data = {
-            "url":        "https://example.com/test",
-            "title":      "Título de Teste",
-            "content":    "Conteúdo de teste para verificar salvamento.",
-            "scraped_at": "2024-01-01T00:00:00",
-            "length":     50,
-        }
-        filepath = scraper.save_to_document(data, documents_dir=str(tmp_path))
-        assert filepath is not None
-        assert Path(filepath).exists()
+    def test_html_to_text(self, scraper):
+        """Deve extrair título e conteúdo, descartando ruído."""
+        html = (
+            "<html><head><title>Título de Teste</title></head><body>"
+            "<nav>menu</nav><article><p>Conteúdo de teste.</p></article>"
+            "</body></html>"
+        )
+        text = scraper._html_to_text(html, "https://example.com/test")
+        assert "# Título de Teste" in text
+        assert "Conteúdo de teste." in text
+        assert "menu" not in text
 
 
 # ── Learning Store ────────────────────────────────────────────────────────────

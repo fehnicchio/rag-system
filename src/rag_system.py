@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.utils import load_config, get_api_key, ensure_directories_exist, list_documents
+from src.utils import load_config, ensure_directories_exist, list_documents
 from src.embeddings.embedding_manager import EmbeddingManager
 from src.retrieval.vector_store import VectorStore
 from src.generation.llm_chain import RAGChain
@@ -26,7 +26,9 @@ class RAGSystem:
       - Aprendizado contínuo via FeedbackLearner
     """
 
-    RETRIEVAL_POOL_SIZE = 5
+    # Quantos candidatos o FAISS entrega ao reranker (etapa de recall).
+    # Pode ser sobrescrito em config.yaml → retrieval.pool_size
+    RETRIEVAL_POOL_SIZE = 40
 
     def __init__(
         self,
@@ -66,20 +68,26 @@ class RAGSystem:
             self.vector_store.load_index()
             self.retriever_ready = True
             logger.info("✅ Índice FAISS carregado")
-        except Exception:
+        except FileNotFoundError:
             logger.info("ℹ️  Índice não encontrado. Construa a base primeiro.")
+            self.retriever_ready = False
+        except Exception as e:
+            logger.error(f"❌ Índice existe mas não pôde ser carregado: {e}")
             self.retriever_ready = False
 
     def _init_llm_chain(self):
         try:
-            api_key = get_api_key('OPENAI_API_KEY')
-
+            # O LLM é local (Ollama): não há chave de API. Antes era exigida
+            # OPENAI_API_KEY e, sem um .env, o sistema nunca ficava pronto.
             if not self.retriever_ready:
                 self.llm_chain = None
                 logger.warning("⚠️  LLM Chain não inicializado (índice ausente)")
                 return
 
-            self.reranker = DocumentReranker()
+            # Carrega o cross-encoder uma vez só; antes era recarregado
+            # do disco a cada rebuild (upload, sync, delete).
+            if getattr(self, 'reranker', None) is None:
+                self.reranker = DocumentReranker()
 
             pool_size    = self._calculate_pool_size()
             final_k      = self.config['retrieval']['k']
@@ -94,7 +102,6 @@ class RAGSystem:
 
             self.llm_chain = RAGChain(
                 retriever      = retriever,
-                api_key        = api_key,
                 temperature    = self.config['generation']['temperature'],
                 max_tokens     = self.config['generation']['max_tokens'],
                 model_name     = self.model_name,
@@ -107,13 +114,25 @@ class RAGSystem:
 
     def _calculate_pool_size(self) -> int:
         """Calcula pool de documentos para o FAISS (busca ampla antes do rerank)."""
+        desired = self.config.get('retrieval', {}).get('pool_size', self.RETRIEVAL_POOL_SIZE)
         try:
             total = self.vector_store.vector_store.index.ntotal
-            pool  = min(max(self.RETRIEVAL_POOL_SIZE, total), total)
-            logger.info(f"  Vetores FAISS: {total} → pool={pool}")
-            return pool
         except Exception:
-            return self.RETRIEVAL_POOL_SIZE
+            return desired
+        pool = self.compute_pool_size(desired, total)
+        logger.info(f"  Vetores FAISS: {total} → pool={pool}")
+        return pool
+
+    @staticmethod
+    def compute_pool_size(desired: int, total: int) -> int:
+        """
+        Limita o pool ao tamanho do índice.
+
+        Antes era min(max(desired, total), total), que sempre resultava em
+        `total` — o FAISS devolvia o índice inteiro e o reranker pontuava
+        todos os chunks a cada pergunta.
+        """
+        return max(1, min(desired, total))
 
     def _create_reranking_retriever(self, base_retriever, reranker, top_k: int):
         """Wrapper que aplica Cross-Encoder após busca vetorial."""
@@ -188,13 +207,14 @@ class RAGSystem:
             logger.error(f"❌ Erro: {e}")
             return False
 
-    def query(self, question: str, knowledge_mode: str = None) -> dict:
+    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
         """
         Faz uma pergunta ao sistema RAG.
 
         Args:
             question:       Pergunta do usuário
             knowledge_mode: Sobrescreve o modo padrão se informado
+            chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
 
         Returns:
             {"answer": str, "sources": list[dict]}
@@ -203,8 +223,36 @@ class RAGSystem:
             return {
                 "answer":  "❌ Sistema não está pronto. Construa a base de conhecimento primeiro.",
                 "sources": [],
+                "error":   True,
             }
-        return self.llm_chain.query(question, knowledge_mode=knowledge_mode)
+        return self.llm_chain.query(
+            question, knowledge_mode=knowledge_mode, chat_history=chat_history
+        )
+
+    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
+        """Versão em streaming de query(). Ver RAGChain.query_stream."""
+        if not self.retriever_ready or not self.llm_chain:
+            yield {"type": "error",
+                   "detail": "Sistema não está pronto. Construa a base de conhecimento primeiro."}
+            return
+        yield from self.llm_chain.query_stream(
+            question, knowledge_mode=knowledge_mode, chat_history=chat_history
+        )
+
+    def reset(self):
+        """
+        Descarta o índice (em memória e em disco) quando não há mais documentos.
+        O server.py já chamava este método, mas ele não existia — o erro era
+        engolido e o sistema seguia respondendo com o índice antigo.
+        """
+        import shutil
+        self.vector_store.vector_store = None
+        self.llm_chain       = None
+        self.retriever_ready = False
+        index_path = Path(self.config['paths']['faiss_index'])
+        if index_path.exists():
+            shutil.rmtree(index_path)
+        logger.info("🗑 Índice FAISS descartado (sem documentos).")
 
     def get_status(self) -> dict:
         return {

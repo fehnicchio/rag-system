@@ -42,6 +42,11 @@ class VectorStore:
                     loader = TextLoader(path, encoding='utf-8')
                     documents.extend(loader.load())
 
+                elif path.endswith('.docx'):
+                    # Upload e Google Drive aceitam .docx, mas antes ele era
+                    # ignorado aqui ("Formato não suportado") e nunca indexado.
+                    documents.extend(self._load_docx(path))
+
                 else:
                     logger.warning(f"Formato não suportado: {path}")
                     continue
@@ -99,6 +104,21 @@ class VectorStore:
 
         return chunked_docs
     
+    @staticmethod
+    def _load_docx(path):
+        """Extrai parágrafos e tabelas de um .docx (python-docx, já no requirements)."""
+        from docx import Document as DocxDocument
+        from langchain_core.documents import Document
+
+        docx = DocxDocument(path)
+        parts = [p.text for p in docx.paragraphs if p.text.strip()]
+        for table in docx.tables:
+            for row in table.rows:
+                cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                if cells:
+                    parts.append(" | ".join(cells))
+        return [Document(page_content="\n\n".join(parts), metadata={"source": path})]
+
     def build_index(self, documents, save=True):
         """
         Construir índice FAISS
@@ -136,12 +156,23 @@ class VectorStore:
         self.vector_store.save_local(self.index_path)
         logger.info(f"✅ Índice salvo em: {self.index_path}")
     
+    def index_exists(self) -> bool:
+        """Indica se há um índice FAISS salvo em disco."""
+        return (Path(self.index_path) / 'index.faiss').exists()
+
     def load_index(self):
         """Carregar índice FAISS salvo"""
+        if not self.index_exists():
+            raise FileNotFoundError(f"Índice FAISS não encontrado em: {self.index_path}")
         try:
+            # O docstore é salvo em pickle; o LangChain exige opt-in explícito
+            # para carregá-lo. É seguro aqui porque o arquivo foi gerado por
+            # este próprio sistema (save_index) — nunca aponte index_path para
+            # um índice baixado de terceiros.
             self.vector_store = FAISS.load_local(
                 self.index_path,
-                self.embeddings
+                self.embeddings,
+                allow_dangerous_deserialization=True,
             )
             logger.info(f"✅ Índice carregado de: {self.index_path}")
             return self.vector_store

@@ -49,7 +49,12 @@ class FeedbackLearner:
         if self._llm is None:
             try:
                 from langchain_ollama import OllamaLLM
-                self._llm = OllamaLLM(model=self.ollama_model, temperature=0.2)
+                from src.generation.llm_chain import reasoning_flag
+                self._llm = OllamaLLM(
+                    model=self.ollama_model,
+                    temperature=0.2,
+                    reasoning=reasoning_flag(self.ollama_model),
+                )
                 logger.info(f"✅ LLM carregado para aprendizado ({self.ollama_model})")
             except Exception as e:
                 raise RuntimeError(f"Não foi possível carregar o LLM Ollama: {e}")

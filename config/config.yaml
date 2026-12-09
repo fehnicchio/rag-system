@@ -6,13 +6,14 @@ embeddings:
 
 retrieval:
   vector_store: faiss
-  k: 3  # número de documentos relevantes
+  pool_size: 40  # candidatos que o FAISS entrega ao reranker (recall)
+  k: 3  # documentos finais após o reranker (precisão)
   similarity_threshold: 0.5
 
 generation:
-  model: gpt-3.5-turbo
-  temperature: 0.7
-  max_tokens: 500
+  # O modelo Ollama é escolhido em runtime (server.py / frontend)
+  temperature: 0.2  # baixo = respostas fiéis ao contexto; alto = mais "criativas"
+  max_tokens: 500   # limite de tokens gerados (num_predict no Ollama)
 
 documents:
   supported_formats:

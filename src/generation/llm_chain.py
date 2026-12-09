@@ -1,6 +1,7 @@
 # src/generation/llm_chain.py
 from langchain_ollama import OllamaLLM
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ RULES:
    - In English: "I could not find this information in the provided documents."
 3. LANGUAGE CONSISTENCY: Always respond in the EXACT same language as the question (if the question is in English, reply in English; if in Portuguese, reply in Portuguese).
 4. CONCISENESS: Be direct and precise. Do not add boilerplate metadata, disclaimers, or repetitive phrases like "[resposta]" or "with reference to the documents".
-{rules_block}{examples_block}
+{rules_block}{examples_block}{history_block}
 
 DOCUMENT CONTEXT:
 {context}
@@ -35,7 +36,7 @@ RULES:
    - When answered from documents: Provide the direct answer clearly. If specific source names are requested, append "(Source: document_name)" at the very end.
    - When answered from general knowledge: Clearly prefix the response (e.g., "Not found in the documents, but generally: ...").
 5. Clean Output: Never output literal placeholder tags like "[resposta]".
-{rules_block}{examples_block}
+{rules_block}{examples_block}{history_block}
 
 DOCUMENT CONTEXT:
 {context}
@@ -61,6 +62,21 @@ ANSWER (be brief):""",
 }
 
 
+# Modelos que "pensam" antes de responder (bloco <think>). Em RAG o raciocínio
+# só gasta tempo — em CPU pode dobrar a resposta — e suja o texto com tags.
+THINKING_MODEL_PREFIXES = ("qwen3", "deepseek-r1")
+
+
+def reasoning_flag(model_name: str):
+    """False para desligar o raciocínio; None (padrão do Ollama) para os demais.
+
+    Enviar think=false a um modelo sem raciocínio pode gerar erro no Ollama,
+    por isso o parâmetro só é passado para os modelos que o suportam.
+    """
+    base = model_name.split(":")[0].lower()
+    return False if base.startswith(THINKING_MODEL_PREFIXES) else None
+
+
 class RAGChain:
     """
     Cadeia de RAG com suporte a múltiplos modelos Ollama,
@@ -68,12 +84,18 @@ class RAGChain:
     """
 
     MAX_FEW_SHOT_EXAMPLES = 3
+    MAX_RULES = 10
+    # Histórico curto: cada troca extra aumenta o prompt e o tempo de resposta
+    MAX_HISTORY_TURNS = 3
+    MAX_HISTORY_ANSWER_CHARS = 300
+    # Mantém o modelo carregado na memória entre perguntas (padrão Ollama: 5m)
+    KEEP_ALIVE = "30m"
 
     def __init__(
         self,
         retriever,
         api_key=None,
-        temperature=0.7,
+        temperature=0.2,
         max_tokens=500,
         model_name='mistral',
         knowledge_mode='docs_only',
@@ -90,9 +112,11 @@ class RAGChain:
         self.model_name     = model_name
         self.knowledge_mode = knowledge_mode
         self.retriever      = retriever
+        self.temperature    = temperature
+        self.max_tokens     = max_tokens
 
         logger.info(f"Inicializando LLM: model={model_name} | mode={knowledge_mode}")
-        self._load_llm(model_name, temperature)
+        self._load_llm(model_name)
 
         # LearningStore (opcional)
         try:
@@ -107,19 +131,27 @@ class RAGChain:
 
     # ── Carregamento do LLM ───────────────────────────────────────────────────
 
-    def _load_llm(self, model_name: str, temperature: float = 0.7):
+    def _load_llm(self, model_name: str):
         """Carrega (ou recarrega) o LLM Ollama."""
         try:
-            self.llm = OllamaLLM(model=model_name, temperature=temperature)
+            self.llm = OllamaLLM(
+                model=model_name,
+                temperature=self.temperature,
+                # Antes max_tokens era aceito mas nunca repassado ao Ollama,
+                # então a geração não tinha limite de tamanho.
+                num_predict=self.max_tokens,
+                keep_alive=self.KEEP_ALIVE,
+                reasoning=reasoning_flag(model_name),
+            )
             logger.info(f"✅ LLM Ollama carregado: {model_name}")
         except Exception as e:
             logger.error(f"Erro ao carregar LLM '{model_name}': {e}")
             raise
 
-    def change_model(self, new_model: str, temperature: float = 0.7):
+    def change_model(self, new_model: str):
         """Troca o modelo em runtime sem reiniciar todo o sistema."""
         logger.info(f"🔄 Trocando modelo: {self.model_name} → {new_model}")
-        self._load_llm(new_model, temperature)
+        self._load_llm(new_model)
         self.model_name = new_model
         logger.info(f"✅ Modelo alterado para: {new_model}")
 
@@ -135,7 +167,9 @@ class RAGChain:
     def _build_rules_block(self) -> str:
         if not self.learning_store:
             return ""
-        rules = self.learning_store.load_rules()
+        # Só as regras mais recentes: cada análise de feedback adiciona até 8,
+        # e sem limite o prompt (e o tempo de resposta em CPU) cresce para sempre.
+        rules = self.learning_store.load_rules()[-self.MAX_RULES:]
         if not rules:
             return ""
         rules_text = "\n".join(f"- {r['rule']}" for r in rules)
@@ -154,52 +188,79 @@ class RAGChain:
 
     # ── Query ─────────────────────────────────────────────────────────────────
 
-    def query(self, question: str, knowledge_mode: str = None) -> dict:
+    def _build_history_block(self, chat_history) -> str:
+        if not chat_history:
+            return ""
+        turns = chat_history[-self.MAX_HISTORY_TURNS:]
+        block = "\nCONVERSATION SO FAR (use only to resolve references like 'it' or 'that'):\n"
+        for t in turns:
+            answer = t["answer"]
+            if len(answer) > self.MAX_HISTORY_ANSWER_CHARS:
+                answer = answer[:self.MAX_HISTORY_ANSWER_CHARS] + "..."
+            block += f"User: {t['question']}\nAssistant: {answer}\n"
+        return block
+
+    def _prepare(self, question: str, mode: str, chat_history) -> tuple:
+        """Retrieval + montagem do prompt. Retorna (prompt, docs, segundos_retrieval)."""
+        t0 = time.perf_counter()
+        docs = self.retriever.invoke(question)          # FAISS + reranker
+        retrieval_sec = time.perf_counter() - t0
+
+        context  = "\n\n---\n\n".join(doc.page_content for doc in docs)
+        template = PROMPTS.get(mode, PROMPTS['hybrid'])
+        prompt = template.format(
+            rules_block    = self._build_rules_block(),
+            examples_block = self._build_examples_block(),
+            history_block  = self._build_history_block(chat_history),
+            context        = context,
+            question       = question,
+        )
+        return prompt, docs, retrieval_sec
+
+    @staticmethod
+    def _format_sources(docs) -> list:
+        return [
+            {
+                "content": doc.page_content[:200],
+                "source":  doc.metadata.get("source", "Desconhecido"),
+            }
+            for doc in docs
+        ]
+
+    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
         """
         Faz uma pergunta ao RAG.
 
         Args:
             question:       Pergunta do usuário
             knowledge_mode: Sobrescreve o modo padrão se informado
+            chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
 
         Returns:
-            {"answer": str, "sources": list[dict]}
+            {"answer": str, "sources": list[dict], "error": bool, "timings": dict}
+            Com error=True, "answer" traz a mensagem de erro — não deve ir
+            para cache nem para o histórico.
         """
         mode = knowledge_mode or self.knowledge_mode
+        logger.info(f"Processando: '{question[:80]}' | modelo={self.model_name} | modo={mode}")
 
         try:
-            logger.info(f"Processando: '{question[:80]}' | modelo={self.model_name} | modo={mode}")
+            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
 
-            # 1. Recuperar documentos
-            docs = self.retriever.invoke(question)
-
-            # 2. Montar contexto
-            context = "\n\n---\n\n".join(doc.page_content for doc in docs)
-
-            # 3. Selecionar template de prompt
-            template = PROMPTS.get(mode, PROMPTS['hybrid'])
-
-            # 4. Preencher prompt
-            prompt = template.format(
-                rules_block    = self._build_rules_block(),
-                examples_block = self._build_examples_block(),
-                context        = context,
-                question       = question,
-            )
-
-            # 5. Gerar resposta
+            t0 = time.perf_counter()
             response = self.llm.invoke(prompt)
-            answer   = response.content if hasattr(response, "content") else str(response)
+            generation_sec = time.perf_counter() - t0
+            answer = response.content if hasattr(response, "content") else str(response)
+
+            timings = {"retrieval_sec": round(retrieval_sec, 2),
+                       "generation_sec": round(generation_sec, 2)}
+            logger.info(f"⏱ retrieval={timings['retrieval_sec']}s | geração={timings['generation_sec']}s")
 
             return {
-                "answer": answer,
-                "sources": [
-                    {
-                        "content": doc.page_content[:200],
-                        "source":  doc.metadata.get("source", "Desconhecido"),
-                    }
-                    for doc in docs
-                ],
+                "answer":  answer,
+                "sources": self._format_sources(docs),
+                "error":   False,
+                "timings": timings,
             }
 
         except Exception as e:
@@ -207,7 +268,55 @@ class RAGChain:
             return {
                 "answer":  f"Desculpe, ocorreu um erro: {str(e)}",
                 "sources": [],
+                "error":   True,
+                "timings": {},
             }
+
+    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
+        """
+        Versão em streaming de query(). Gera eventos (dicts):
+          {"type": "token", "text": "..."}                  — pedaço da resposta
+          {"type": "done",  "answer", "sources", "timings"} — fim, resposta completa
+          {"type": "error", "detail": "..."}                — falha (nada foi salvo)
+        """
+        mode = knowledge_mode or self.knowledge_mode
+        logger.info(f"Processando (stream): '{question[:80]}' | modelo={self.model_name} | modo={mode}")
+
+        try:
+            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
+
+            t0 = time.perf_counter()
+            first_token_sec = None
+            parts = []
+            for chunk in self.llm.stream(prompt):
+                text = chunk.content if hasattr(chunk, "content") else str(chunk)
+                if not text:
+                    continue
+                if first_token_sec is None:
+                    first_token_sec = time.perf_counter() - t0
+                parts.append(text)
+                yield {"type": "token", "text": text}
+            generation_sec = time.perf_counter() - t0
+
+            timings = {
+                "retrieval_sec":   round(retrieval_sec, 2),
+                "first_token_sec": round(first_token_sec or generation_sec, 2),
+                "generation_sec":  round(generation_sec, 2),
+            }
+            logger.info(
+                f"⏱ retrieval={timings['retrieval_sec']}s | "
+                f"1º token={timings['first_token_sec']}s | geração={timings['generation_sec']}s"
+            )
+            yield {
+                "type":    "done",
+                "answer":  "".join(parts),
+                "sources": self._format_sources(docs),
+                "timings": timings,
+            }
+
+        except Exception as e:
+            logger.error(f"Erro ao processar pergunta (stream): {e}")
+            yield {"type": "error", "detail": f"Desculpe, ocorreu um erro: {str(e)}"}
 
     # ── Utilitários ───────────────────────────────────────────────────────────
 

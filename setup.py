@@ -56,7 +56,7 @@ PROJECT_IMPORTS = [
     ("src.ranking.reranker",                   "Reranker"),
     ("src.cache.cache_manager",                "CacheManager"),
     ("src.database.models",                    "Database"),
-    ("src.scraper.web_scraper",                "WebScraper"),
+    ("src.connectors.web_scraper",             "WebScraperConnector"),
     ("src.learning.learning_store",            "LearningStore"),
     ("src.learning.feedback_learner",          "FeedbackLearner"),
     ("src.rag_system",                         "RAGSystem"),
@@ -212,27 +212,28 @@ def check_env():
 
 
 def try_fix_known_issues():
-    """Tenta corrigir problemas conhecidos de compatibilidade."""
-    title("🔧 Corrigindo problemas conhecidos de compatibilidade")
-    
-    fixes = [
-        # sentence-transformers + huggingface_hub
-        [sys.executable, "-m", "pip", "install",
-         "sentence-transformers==3.0.1", "huggingface_hub==0.24.0",
+    """
+    Realinha as dependências com o requirements.txt e verifica conflitos.
+
+    Antes esta função fixava versões antigas (langchain-core==0.3.65,
+    sentence-transformers==3.0.1, huggingface_hub==0.24.0). Instaladas por
+    cima de um ambiente atual, elas QUEBRAVAM o ambiente: langchain-community
+    0.4 exige langchain-core>=1.0, e transformers 5 não aceita o hub 0.24.
+    """
+    title("🔧 Realinhando dependências com o requirements.txt")
+
+    run_command(
+        [sys.executable, "-m", "pip", "install", "-U", "-r", "requirements.txt",
          "--prefer-binary", "--quiet"],
-        
-        # langchain-core + langchain-ollama
-        [sys.executable, "-m", "pip", "install",
-         "langchain-core==0.3.65", "langchain-ollama==0.3.3",
-         "--prefer-binary", "--quiet"],
-    ]
-    
-    for cmd in fixes:
-        packages = [p for p in cmd if not p.startswith("-") and p != sys.executable and p != "-m" and p != "pip" and p != "install"]
-        info(f"Fixando: {' '.join(packages)}")
-        run_command(cmd)
-    
-    ok("Correções aplicadas")
+        capture=False,
+    )
+
+    code, output = run_command([sys.executable, "-m", "pip", "check"])
+    if code == 0:
+        ok("Nenhum conflito de versões (pip check)")
+    else:
+        err("Conflitos de versões encontrados (pip check):")
+        print(output)
 
 
 def print_summary(lib_failures, proj_failures):

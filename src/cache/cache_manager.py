@@ -40,13 +40,26 @@ class CacheManager:
                 ttl_hours INTEGER DEFAULT 24
             )
         """)
+
+        # Migração: respostas mudam conforme o modo (docs_only / hybrid /
+        # concise) e o modelo (mistral / qwen3:8b ...), então os dois fazem
+        # parte da chave do cache.
+        columns = {row[1] for row in cursor.execute("PRAGMA table_info(response_cache)")}
+        if "knowledge_mode" not in columns:
+            cursor.execute("ALTER TABLE response_cache ADD COLUMN knowledge_mode TEXT DEFAULT ''")
+        if "model_name" not in columns:
+            cursor.execute("ALTER TABLE response_cache ADD COLUMN model_name TEXT DEFAULT ''")
         
         conn.commit()
         conn.close()
     
-    def _hash_question(self, question):
+    # Entrada válida = ainda dentro do TTL (antes ttl_hours era salvo mas
+    # nunca verificado, e as respostas ficavam no cache para sempre).
+    _NOT_EXPIRED = "datetime(created_at, '+' || ttl_hours || ' hours') > CURRENT_TIMESTAMP"
+
+    def _hash_question(self, question, knowledge_mode='', model_name=''):
         """
-        Criar hash da pergunta para busca rápida
+        Criar hash da pergunta (+ modo) para busca rápida
         
         Normaliza pergunta (lowercase, sem espaços extras)
         """
@@ -56,9 +69,13 @@ class CacheManager:
         normalized = normalized.replace('?', '').replace('!', '')
         
         # Hash SHA256
+        if knowledge_mode:
+            normalized = f"{knowledge_mode}|{normalized}"
+        if model_name:
+            normalized = f"{model_name}|{normalized}"
         return hashlib.sha256(normalized.encode()).hexdigest()
     
-    def get(self, question):
+    def get(self, question, knowledge_mode='', model_name=''):
         """
         Buscar resposta em cache
         
@@ -69,15 +86,15 @@ class CacheManager:
             Dict com resposta e metadados, ou None
         """
         try:
-            question_hash = self._hash_question(question)
+            question_hash = self._hash_question(question, knowledge_mode, model_name)
             
             conn = sqlite3.connect(self.cache_db)
             cursor = conn.cursor()
             
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT id, answer, sources, hit_count, created_at
                 FROM response_cache
-                WHERE question_hash = ?
+                WHERE question_hash = ? AND {self._NOT_EXPIRED}
             """, (question_hash,))
             
             result = cursor.fetchone()
@@ -93,6 +110,7 @@ class CacheManager:
                 """, (cache_id,))
                 
                 conn.commit()
+                conn.close()  # antes a conexão ficava aberta em todo HIT
                 
                 sources = json.loads(sources_json) if sources_json else []
                 
@@ -113,7 +131,7 @@ class CacheManager:
             logger.error(f"Erro ao buscar cache: {e}")
             return None
     
-    def set(self, question, answer, sources, ttl_hours=24):
+    def set(self, question, answer, sources, ttl_hours=24, knowledge_mode='', model_name=''):
         """
         Salvar resposta em cache
         
@@ -124,7 +142,7 @@ class CacheManager:
             ttl_hours: Tempo de vida em horas
         """
         try:
-            question_hash = self._hash_question(question)
+            question_hash = self._hash_question(question, knowledge_mode, model_name)
             sources_json = json.dumps(sources)
             
             conn = sqlite3.connect(self.cache_db)
@@ -133,9 +151,9 @@ class CacheManager:
             # Usar INSERT OR REPLACE para atualizar se já existe
             cursor.execute("""
                 INSERT OR REPLACE INTO response_cache
-                (question_hash, question_text, answer, sources, ttl_hours)
-                VALUES (?, ?, ?, ?, ?)
-            """, (question_hash, question, answer, sources_json, ttl_hours))
+                (question_hash, question_text, answer, sources, ttl_hours, knowledge_mode, model_name)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (question_hash, question, answer, sources_json, ttl_hours, knowledge_mode, model_name))
             
             conn.commit()
             conn.close()
@@ -193,7 +211,8 @@ class CacheManager:
                 'total_cache_hits': 0,
                 'hit_rate': 0
             }
-    def get_semantic(self, question: str, similarity_threshold: float = 0.92):
+    def get_semantic(self, question: str, similarity_threshold: float = 0.92,
+                     knowledge_mode: str = '', model_name: str = ''):
         """
         Busca semântica no cache usando embeddings.
         Retorna resposta se encontrar pergunta similar acima do threshold.
@@ -222,20 +241,34 @@ class CacheManager:
             # Buscar todas as perguntas em cache
             conn = sqlite3.connect(self.cache_db)
             cursor = conn.cursor()
-            cursor.execute("SELECT id, question_text, answer, sources, hit_count FROM response_cache")
+            cursor.execute(
+                f"SELECT id, question_text, answer, sources, hit_count FROM response_cache "
+                f"WHERE knowledge_mode = ? AND model_name = ? AND {self._NOT_EXPIRED}",
+                (knowledge_mode, model_name),
+            )
             rows = cursor.fetchall()
             conn.close()
             
             if not rows:
                 return None
             
+            # Embeddings das perguntas em cache ficam memorizados: antes,
+            # cada busca re-embeddava TODAS as perguntas salvas (O(N) chamadas
+            # ao modelo por pergunta). Agora só as novas são calculadas.
+            if not hasattr(self, '_question_embeddings'):
+                self._question_embeddings = {}
+            missing = [r[1] for r in rows if r[1] not in self._question_embeddings]
+            if missing:
+                for q, vec in zip(missing, self._embeddings.embed_documents(missing)):
+                    self._question_embeddings[q] = np.array(vec)
+
             # Calcular similaridade com cada pergunta em cache
             best_score = 0
             best_row   = None
-            
+
             for row in rows:
                 cache_id, cached_q, answer, sources_json, hit_count = row
-                cached_embedding = np.array(self._embeddings.embed_query(cached_q))
+                cached_embedding = self._question_embeddings[cached_q]
                 similarity = float(np.dot(query_embedding, cached_embedding))
                 
                 if similarity > best_score:
