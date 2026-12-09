@@ -14,6 +14,7 @@ import sys
 import time
 import logging
 import sqlite3
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional, List
@@ -92,9 +93,49 @@ class AppState:
         self.selected_model  = 'mistral'
         self.knowledge_mode  = 'docs_only'
         self.feedback_submitted = set()
+        # Estado do rebuild em background
+        self.rebuild_status  = "idle"   # "idle" | "running" | "done" | "error"
+        self.rebuild_message = ""
+        self.rebuild_lock    = threading.Lock()
+        # Histórico de conversa (últimas N trocas)
+        self.chat_history: list = []
+        self.MAX_HISTORY = 6   # últimas 6 trocas (12 mensagens)
 
 
 state = AppState()
+
+
+# ─── Rebuild automático em background ────────────────────────────────────────
+def _rebuild_after_sync(source: str = "sync"):
+    """Reconstrói o índice FAISS em background thread após qualquer sync."""
+    with state.rebuild_lock:
+        if state.rebuild_status == "running":
+            logger.info("⏳ Rebuild já em andamento, ignorando nova solicitação.")
+            return
+        state.rebuild_status  = "running"
+        state.rebuild_message = f"Reconstruindo base após {source}..."
+
+    logger.info(f"🔄 Auto-rebuild iniciado (origem: {source})...")
+    try:
+        if not state.rag_system:
+            from src.rag_system import RAGSystem
+            state.rag_system = RAGSystem(
+                model_name=state.selected_model,
+                knowledge_mode=state.knowledge_mode,
+            )
+        success = state.rag_system.build_knowledge_base()
+        if success:
+            state.rebuild_status  = "done"
+            state.rebuild_message = f"Base reconstruída com sucesso após {source}."
+            logger.info("✅ Auto-rebuild concluído.")
+        else:
+            state.rebuild_status  = "error"
+            state.rebuild_message = "Falha ao reconstruir a base. Verifique data/documents/."
+            logger.error("❌ Auto-rebuild falhou.")
+    except Exception as e:
+        state.rebuild_status  = "error"
+        state.rebuild_message = str(e)
+        logger.error(f"❌ Auto-rebuild erro: {e}")
 
 
 # ─── Lifespan: auto-inicializa e carrega índice se já existir ────────────────
@@ -107,13 +148,17 @@ async def lifespan(app: FastAPI):
             model_name=state.selected_model,
             knowledge_mode=state.knowledge_mode,
         )
-        # Se já existe índice FAISS salvo, o sistema já está pronto
-        # (RAGSystem.__init__ tenta carregar o índice automaticamente)
         s = state.rag_system.get_status()
         if s["system_ready"]:
             logger.info("✅ RAGSystem pronto — índice FAISS carregado do disco.")
-        elif s["initialized"] if "initialized" in s else True:
-            logger.info("✅ RAGSystem inicializado — sem índice ainda. Use 'Construir Base'.")
+        else:
+            # Verifica se há documentos para indexar e dispara rebuild automático
+            docs = list_documents(DOCS_DIR)
+            if docs:
+                logger.info(f"📄 {len(docs)} documentos encontrados — iniciando rebuild automático...")
+                threading.Thread(target=_rebuild_after_sync, args=("startup",), daemon=True).start()
+            else:
+                logger.info("✅ RAGSystem inicializado — sem documentos ainda. Adicione arquivos em data/documents/.")
     except Exception as e:
         logger.error(f"⚠️  RAGSystem não iniciado no startup: {e}")
         logger.info("   O frontend detectará e tentará reinicializar via /api/init.")
@@ -213,7 +258,18 @@ def build_knowledge_base():
     success = state.rag_system.build_knowledge_base()
     if not success:
         raise HTTPException(status_code=500, detail="Falha ao construir a base. Verifique data/documents/.")
+    state.rebuild_status  = "done"
+    state.rebuild_message = "Base construída manualmente."
     return {"success": True, "status": state.rag_system.get_status()}
+
+
+@app.get("/api/build/status")
+def build_status():
+    """Retorna o estado do último rebuild (manual ou automático)."""
+    return {
+        "status":  state.rebuild_status,   # "idle" | "running" | "done" | "error"
+        "message": state.rebuild_message,
+    }
 
 
 # ─── /api/query ───────────────────────────────────────────────────────────────
@@ -259,11 +315,20 @@ def query(req: QueryRequest):
             }
 
     start  = time.time()
-    result = state.rag_system.query(question, knowledge_mode=mode)
+    result = state.rag_system.query(
+        question,
+        knowledge_mode=mode,
+        chat_history=state.chat_history[-state.MAX_HISTORY:],
+    )
     elapsed = round(time.time() - start, 2)
 
     answer  = result["answer"]
     sources = result["sources"]
+
+    # Atualiza histórico de conversa
+    state.chat_history.append({"question": question, "answer": answer})
+    if len(state.chat_history) > state.MAX_HISTORY:
+        state.chat_history = state.chat_history[-state.MAX_HISTORY:]
 
     state.cache.set(question=question, answer=answer, sources=sources)
 
@@ -298,12 +363,46 @@ def submit_feedback(req: FeedbackRequest):
     return {"success": True}
 
 
+# ─── /api/chat/reset ──────────────────────────────────────────────────────────
+@app.post("/api/chat/reset")
+def chat_reset():
+    """Limpa o histórico de conversa da sessão atual."""
+    state.chat_history = []
+    return {"success": True}
+
+
 # ─── /api/documents ───────────────────────────────────────────────────────────
 @app.get("/api/documents")
 def get_documents():
     docs = list_documents(DOCS_DIR)
     names = [os.path.basename(d) for d in docs]
     return {"documents": [{"name": n} for n in names], "count": len(names)}
+
+
+@app.delete("/api/documents/{filename}")
+def delete_document(filename: str):
+    """Remove um documento da base. Dispara rebuild automático."""
+    # Segurança: impede path traversal
+    safe = Path(filename).name
+    target = Path(DOCS_DIR) / safe
+    if not target.exists():
+        raise HTTPException(status_code=404, detail=f"Arquivo '{safe}' não encontrado.")
+    target.unlink()
+    logger.info(f"🗑 Documento removido: {safe}")
+    # Rebuild só se ainda houver documentos
+    remaining = list_documents(DOCS_DIR)
+    if remaining:
+        threading.Thread(target=_rebuild_after_sync, args=("delete",), daemon=True).start()
+    else:
+        # Sem documentos — reseta o sistema
+        state.rebuild_status  = "idle"
+        state.rebuild_message = ""
+        if state.rag_system:
+            try:
+                state.rag_system.reset()
+            except Exception:
+                pass
+    return {"success": True, "deleted": safe, "rebuild_started": bool(remaining)}
 
 
 @app.post("/api/upload")
@@ -319,7 +418,9 @@ async def upload_files(files: List[UploadFile] = File(...)):
             continue
         (dest / f.filename).write_bytes(await f.read())
         saved.append(f.filename)
-    return {"saved": saved, "rejected": rejected, "total": len(saved)}
+    if saved:
+        threading.Thread(target=_rebuild_after_sync, args=("upload",), daemon=True).start()
+    return {"saved": saved, "rejected": rejected, "total": len(saved), "rebuild_started": bool(saved)}
 
 
 # ─── /api/stats ───────────────────────────────────────────────────────────────
@@ -456,7 +557,9 @@ def drive_sync(folder_id: Optional[str] = None):
     if not _drive.is_authenticated():
         raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
     result = _drive.sync(folder_id=folder_id)
-    return result
+    if result.get("total", 0) > 0:
+        threading.Thread(target=_rebuild_after_sync, args=("Google Drive",), daemon=True).start()
+    return {**result, "rebuild_started": result.get("total", 0) > 0}
 
 
 @app.post("/api/drive/disconnect")
@@ -508,7 +611,10 @@ def confluence_pages(space_key: str, limit: int = 50):
 def confluence_sync(space_key: str, max_pages: int = 100):
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
-    return _confluence.sync_space(space_key, max_pages=max_pages)
+    result = _confluence.sync_space(space_key, max_pages=max_pages)
+    if result.get("total", 0) > 0:
+        threading.Thread(target=_rebuild_after_sync, args=("Confluence",), daemon=True).start()
+    return {**result, "rebuild_started": result.get("total", 0) > 0}
 
 
 @app.post("/api/confluence/sync-page")
@@ -516,6 +622,34 @@ def confluence_sync_page(page_id: str):
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
     return _confluence.sync_page(page_id)
+
+
+# ─── Web Scraper ──────────────────────────────────────────────────────────────
+from src.connectors.web_scraper import WebScraperConnector
+_scraper = WebScraperConnector(docs_dir=DOCS_DIR)
+
+class ScrapeRequest(BaseModel):
+    url:       str
+    depth:     int   = 0
+    max_pages: int   = 50
+
+@app.get("/api/scraper/status")
+def scraper_status():
+    return {"available": True, "docs_dir": DOCS_DIR}
+
+@app.post("/api/scraper/sync")
+def scraper_sync(req: ScrapeRequest):
+    if not req.url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="URL inválida. Use http:// ou https://")
+    depth = max(0, min(req.depth, 3))
+    max_p = max(1, min(req.max_pages, 100))
+    try:
+        result = _scraper.sync(url=req.url, depth=depth, max_pages=max_p)
+        if result.get("total", 0) > 0:
+            threading.Thread(target=_rebuild_after_sync, args=("Web Scraper",), daemon=True).start()
+        return {**result, "rebuild_started": result.get("total", 0) > 0}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ─── Frontend ─────────────────────────────────────────────────────────────────

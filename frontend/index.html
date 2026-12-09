@@ -597,6 +597,9 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
       <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
         <span class="btn-icon">📘</span> Confluence
       </button>
+      <button class="sidebar-btn" id="sb-scraper" onclick="openPanel('scraper-panel')">
+        <span class="btn-icon">🌐</span> Web Scraper
+      </button>
       <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
         <span class="btn-icon">📊</span> Estatísticas
       </button>
@@ -913,8 +916,99 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   </div>
 </div>
 
+<!-- Web Scraper Panel -->
+<div class="panel-overlay" id="scraper-panel" onclick="handleOverlayClick(event,'scraper-panel')">
+  <div class="panel" onclick="event.stopPropagation()">
+    <h2>🌐 Web Scraper <button class="panel-close" onclick="closePanel('scraper-panel')">✕</button></h2>
+
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+      Cole uma URL para baixar a página como documento. Ative o crawling para capturar subpáginas automaticamente.
+    </p>
+
+    <!-- URL input -->
+    <div style="margin-bottom:12px">
+      <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">URL da página</label>
+      <input id="scraper-url" type="url" placeholder="https://docs.exemplo.com/guia"
+             style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                    border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
+    </div>
+
+    <!-- Crawling toggle -->
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-secondary)">
+        <input type="checkbox" id="scraper-crawl-toggle" onchange="scraperToggleCrawl(this.checked)"
+               style="width:16px;height:16px;cursor:pointer">
+        Crawling — seguir links internos
+      </label>
+    </div>
+
+    <!-- Depth selector (oculto por padrão) -->
+    <div id="scraper-depth-row" style="display:none;margin-bottom:16px;
+         background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px">
+      <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:8px">
+        Profundidade de crawling
+      </label>
+      <div style="display:flex;gap:8px">
+        <button class="scraper-depth-btn active" data-depth="1" onclick="scraperSetDepth(1)">1 nível</button>
+        <button class="scraper-depth-btn" data-depth="2" onclick="scraperSetDepth(2)">2 níveis</button>
+        <button class="scraper-depth-btn" data-depth="3" onclick="scraperSetDepth(3)">3 níveis</button>
+      </div>
+      <div style="margin-top:8px;font-size:11.5px;color:var(--text-dim)" id="scraper-depth-hint">
+        Seguirá apenas os links diretos da página raiz.
+      </div>
+      <div style="margin-top:8px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+          Máx. de páginas
+        </label>
+        <input id="scraper-max-pages" type="number" value="20" min="1" max="100"
+               style="width:80px;padding:6px 10px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+      </div>
+    </div>
+
+    <button class="btn-primary" id="scraper-sync-btn" onclick="scraperSync()">
+      🔄 Iniciar scraping
+    </button>
+
+    <!-- Resultado -->
+    <div id="scraper-result" style="display:none;margin-top:16px">
+      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas capturadas</div>
+      <div id="scraper-result-inner"
+           style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.scraper-depth-btn {
+  padding: 5px 14px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.scraper-depth-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+</style>
+
 <!-- Toast -->
 <div id="toast"></div>
+
+<!-- Rebuild progress banner -->
+<!-- Rebuild progress — canto inferior esquerdo ao lado do status do sistema -->
+<div id="rebuild-banner" style="display:none;position:fixed;bottom:14px;left:14px;
+     background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius);
+     padding:7px 14px;font-size:12px;color:var(--text-secondary);
+     align-items:center;gap:8px;z-index:9999;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:280px">
+  <span id="rebuild-banner-icon">⏳</span>
+  <span id="rebuild-banner-text">Reconstruindo base...</span>
+</div>
 
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -1435,6 +1529,7 @@ async function uploadFiles() {
     stagedFiles = [];
     renderStaged();
     refreshDocList();
+    if (data.rebuild_started) startRebuildPolling();
   } catch (e) {
     toast('Erro no upload: ' + e.message, 'error');
   } finally {
@@ -1531,6 +1626,7 @@ function openPanel(id) {
   if (id === 'upload-panel')     refreshDocList();
   if (id === 'drive-panel')      refreshDriveStatus();
   if (id === 'confluence-panel') refreshConfluenceStatus();
+  if (id === 'scraper-panel')    document.getElementById('scraper-url').focus();
 }
 function closePanel(id) {
   document.getElementById(id).classList.remove('open');
@@ -1631,6 +1727,7 @@ async function driveSync() {
     const r = await apiFetch('/api/drive/sync' + (folderId ? `?folder_id=${folderId}` : ''), 'POST');
     toast(`✅ ${r.total} arquivo(s) sincronizado(s) do Drive!`, 'success');
     refreshDocList();
+    if (r.rebuild_started) startRebuildPolling();
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar documentos'; }
 }
@@ -1700,6 +1797,7 @@ async function confluenceSync() {
     const r = await apiFetch(`/api/confluence/sync?space_key=${key}`, 'POST');
     toast(`✅ ${r.total} página(s) sincronizada(s) do Confluence!`, 'success');
     refreshDocList();
+    if (r.rebuild_started) startRebuildPolling();
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar espaço'; }
 }
@@ -1710,6 +1808,103 @@ async function confluenceSyncPage(pageId, title) {
     toast(`✅ "${title}" sincronizado!`, 'success');
     refreshDocList();
   } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Rebuild progress ───────────────────────────────────────────────────────────
+let _rebuildPoller = null;
+
+function startRebuildPolling() {
+  const banner = document.getElementById('rebuild-banner');
+  banner.style.display = 'flex';
+  document.getElementById('rebuild-banner-icon').textContent = '⏳';
+  document.getElementById('rebuild-banner-text').textContent = 'Reconstruindo base de conhecimento...';
+
+  if (_rebuildPoller) clearInterval(_rebuildPoller);
+  _rebuildPoller = setInterval(async () => {
+    try {
+      const r = await apiFetch('/api/build/status');
+      if (r.status === 'running') return; // ainda rodando — aguarda próximo tick
+
+      clearInterval(_rebuildPoller);
+      _rebuildPoller = null;
+
+      if (r.status === 'done') {
+        document.getElementById('rebuild-banner-icon').textContent = '✅';
+        document.getElementById('rebuild-banner-text').textContent = 'Base atualizada! Pronto para perguntas.';
+        // atualiza indicador de status no header
+        updateStatusUI(await apiFetch('/api/status'));
+      } else {
+        document.getElementById('rebuild-banner-icon').textContent = '❌';
+        document.getElementById('rebuild-banner-text').textContent = `Erro no rebuild: ${r.message}`;
+      }
+      setTimeout(() => { banner.style.display = 'none'; }, 4000);
+    } catch { /* silencia erros de rede durante polling */ }
+  }, 2000); // polling a cada 2s
+}
+
+// ── Web Scraper ────────────────────────────────────────────────────────────────
+let _scraperDepth = 1;
+
+function scraperToggleCrawl(enabled) {
+  document.getElementById('scraper-depth-row').style.display = enabled ? '' : 'none';
+}
+
+function scraperSetDepth(d) {
+  _scraperDepth = d;
+  document.querySelectorAll('.scraper-depth-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.depth) === d);
+  });
+  const hints = {
+    1: 'Seguirá apenas os links diretos da página raiz.',
+    2: 'Raiz → links diretos → links dos links diretos.',
+    3: 'Três níveis de profundidade. Use com max. de páginas baixo.',
+  };
+  document.getElementById('scraper-depth-hint').textContent = hints[d] || '';
+}
+
+async function scraperSync() {
+  const url = document.getElementById('scraper-url').value.trim();
+  if (!url) { toast('Cole uma URL primeiro.', 'error'); return; }
+  if (!url.startsWith('http')) { toast('URL inválida. Use http:// ou https://', 'error'); return; }
+
+  const crawl    = document.getElementById('scraper-crawl-toggle').checked;
+  const depth    = crawl ? _scraperDepth : 0;
+  const maxPages = parseInt(document.getElementById('scraper-max-pages').value) || 20;
+
+  const btn = document.getElementById('scraper-sync-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Scraping...';
+
+  try {
+    const r = await apiFetch('/api/scraper/sync', 'POST', { url, depth, max_pages: maxPages });
+
+    // Mostra resultado
+    const inner = document.getElementById('scraper-result-inner');
+    document.getElementById('scraper-result').style.display = '';
+    inner.innerHTML = r.downloaded.map(f => `
+      <div class="file-item">
+        <span class="fi-icon">🌐</span>
+        <span class="fi-name" style="font-size:11.5px">${escHtml(f.url)}</span>
+        <span style="font-size:10.5px;color:var(--text-dim);margin-left:auto;white-space:nowrap">✅</span>
+      </div>`).join('');
+
+    if (r.failed.length) {
+      inner.innerHTML += r.failed.map(f => `
+        <div class="file-item" style="opacity:.6">
+          <span class="fi-icon">❌</span>
+          <span class="fi-name" style="font-size:11px">${escHtml(f.url)}</span>
+        </div>`).join('');
+    }
+
+    toast(`✅ ${r.total} página(s) capturada(s)!`, 'success');
+    refreshDocList();
+    if (r.rebuild_started) startRebuildPolling();
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔄 Iniciar scraping';
+  }
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
