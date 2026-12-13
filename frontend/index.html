@@ -1,1369 +1,2264 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>RAG System</title>
-<style>
-/* ── Reset & Base ───────────────────────────────────────────────────────── */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG System</title>
+  <style>
+    /* ── Reset & Base ───────────────────────────────────────────────────────── */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-:root {
-  --bg:          #0f0f0f;
-  --bg-sidebar:  #161616;
-  --bg-surface:  #1c1c1c;
-  --bg-hover:    #242424;
-  --bg-input:    #1e1e1e;
-  --border:      #2a2a2a;
-  --border-mid:  #333;
-  --text-primary:   #e8e8e8;
-  --text-secondary: #888;
-  --text-dim:       #555;
-  --accent:      #6366f1;
-  --accent-soft: rgba(99,102,241,.15);
-  --accent-glow: rgba(99,102,241,.08);
-  --green:       #34d399;
-  --red:         #f87171;
-  --yellow:      #fbbf24;
-  --user-bubble: #1e2a3a;
-  --sidebar-w:   260px;
-  --toolbar-h:   52px;
-  --input-bar-h: 68px;
-  --radius:      12px;
-  --radius-sm:   8px;
-  --radius-xs:   6px;
-  --font: 'Inter', system-ui, -apple-system, sans-serif;
-  --mono: 'JetBrains Mono', 'Fira Code', monospace;
-  --transition: .18s ease;
-}
+    :root {
+      --bg: #0f0f0f;
+      --bg-sidebar: #161616;
+      --bg-surface: #1c1c1c;
+      --bg-hover: #242424;
+      --bg-input: #1e1e1e;
+      --border: #2a2a2a;
+      --border-mid: #333;
+      --text-primary: #e8e8e8;
+      --text-secondary: #888;
+      --text-dim: #555;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, .15);
+      --accent-glow: rgba(99, 102, 241, .08);
+      --green: #34d399;
+      --red: #f87171;
+      --yellow: #fbbf24;
+      --user-bubble: #1e2a3a;
+      --sidebar-w: 260px;
+      --toolbar-h: 52px;
+      --input-bar-h: 68px;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --radius-xs: 6px;
+      --font: 'Inter', system-ui, -apple-system, sans-serif;
+      --mono: 'JetBrains Mono', 'Fira Code', monospace;
+      --transition: .18s ease;
+    }
 
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text-primary); font-family: var(--font); font-size: 14px; line-height: 1.6; }
+    html,
+    body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.6;
+    }
 
-/* ── Layout Shell ────────────────────────────────────────────────────────── */
-#app { display: flex; height: 100vh; width: 100vw; overflow: hidden; }
+    /* ── Layout Shell ────────────────────────────────────────────────────────── */
+    #app {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
 
-/* ── Sidebar ─────────────────────────────────────────────────────────────── */
-#sidebar {
-  width: var(--sidebar-w);
-  min-width: var(--sidebar-w);
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  transition: width var(--transition), min-width var(--transition), opacity var(--transition);
-  overflow: hidden;
-  z-index: 10;
-}
-#sidebar.collapsed { width: 0; min-width: 0; opacity: 0; pointer-events: none; }
+    /* ── Sidebar ─────────────────────────────────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: width var(--transition), min-width var(--transition), opacity var(--transition);
+      overflow: hidden;
+      z-index: 10;
+    }
 
-.sidebar-logo {
-  display: flex; align-items: center; gap: 10px;
-  padding: 18px 16px 14px;
-  border-bottom: 1px solid var(--border);
-}
-.sidebar-logo .logo-icon {
-  width: 30px; height: 30px; border-radius: var(--radius-xs);
-  background: linear-gradient(135deg, var(--accent), #818cf8);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 15px; flex-shrink: 0;
-}
-.sidebar-logo .logo-text { font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
+    #sidebar.collapsed {
+      width: 0;
+      min-width: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
 
-.sidebar-section { padding: 12px 10px 6px; }
-.sidebar-label { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); padding: 0 6px 8px; }
+    .sidebar-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
 
-.sidebar-btn {
-  display: flex; align-items: center; gap: 9px;
-  width: 100%; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: none; border: none; color: var(--text-secondary);
-  cursor: pointer; font-size: 13px; font-family: var(--font);
-  transition: background var(--transition), color var(--transition);
-  text-align: left; white-space: nowrap;
-}
-.sidebar-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.sidebar-btn.active { background: var(--accent-soft); color: #a5b4fc; }
-.sidebar-btn .btn-icon { font-size: 15px; flex-shrink: 0; }
-.sidebar-btn .btn-badge {
-  margin-left: auto; font-size: 10px; font-weight: 600;
-  background: var(--accent); color: white;
-  border-radius: 10px; padding: 1px 6px;
-}
+    .sidebar-logo .logo-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-xs);
+      background: linear-gradient(135deg, var(--accent), #818cf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
 
-.sidebar-divider { height: 1px; background: var(--border); margin: 8px 10px; }
+    .sidebar-logo .logo-text {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -.3px;
+    }
 
-.sidebar-bottom { margin-top: auto; padding: 10px; border-top: 1px solid var(--border); }
+    .sidebar-section {
+      padding: 12px 10px 6px;
+    }
 
-/* Status dot */
-.status-dot {
-  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-  background: var(--text-dim);
-}
-.status-dot.ready { background: var(--green); box-shadow: 0 0 6px var(--green); }
-.status-dot.warn  { background: var(--yellow); }
-.status-dot.error { background: var(--red); }
+    .sidebar-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 0 6px 8px;
+    }
 
-/* ── Main Area ───────────────────────────────────────────────────────────── */
-#main {
-  flex: 1; display: flex; flex-direction: column;
-  overflow: hidden; min-width: 0;
-}
+    .sidebar-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 13px;
+      font-family: var(--font);
+      transition: background var(--transition), color var(--transition);
+      text-align: left;
+      white-space: nowrap;
+    }
 
-/* ── Toolbar ─────────────────────────────────────────────────────────────── */
-#toolbar {
-  height: var(--toolbar-h);
-  display: flex; align-items: center; gap: 8px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-  flex-shrink: 0;
-}
-.toolbar-icon-btn {
-  width: 34px; height: 34px; border-radius: var(--radius-sm);
-  display: flex; align-items: center; justify-content: center;
-  background: none; border: none; color: var(--text-secondary);
-  cursor: pointer; font-size: 16px;
-  transition: background var(--transition), color var(--transition);
-}
-.toolbar-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.toolbar-title { font-size: 14px; font-weight: 500; color: var(--text-primary); }
-.toolbar-spacer { flex: 1; }
-.toolbar-pill {
-  display: flex; align-items: center; gap: 6px;
-  padding: 5px 11px; border-radius: 20px;
-  background: var(--bg-surface); border: 1px solid var(--border);
-  font-size: 12px; color: var(--text-secondary); cursor: pointer;
-  transition: border-color var(--transition), color var(--transition);
-}
-.toolbar-pill:hover { border-color: var(--border-mid); color: var(--text-primary); }
-.toolbar-pill .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .sidebar-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
 
-/* ── Chat Area ───────────────────────────────────────────────────────────── */
-#chat-area {
-  flex: 1; overflow-y: auto; padding: 24px 0 16px;
-  scroll-behavior: smooth;
-}
-#chat-area::-webkit-scrollbar { width: 4px; }
-#chat-area::-webkit-scrollbar-track { background: transparent; }
-#chat-area::-webkit-scrollbar-thumb { background: var(--border-mid); border-radius: 4px; }
+    .sidebar-btn.active {
+      background: var(--accent-soft);
+      color: #a5b4fc;
+    }
 
-.chat-inner { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+    .sidebar-btn .btn-icon {
+      font-size: 15px;
+      flex-shrink: 0;
+    }
 
-/* Empty state */
-#empty-state {
-  display: flex; flex-direction: column; align-items: center;
-  justify-content: center; height: 100%; gap: 16px;
-  text-align: center; padding: 40px 20px;
-}
-#empty-state .empty-icon {
-  width: 52px; height: 52px; border-radius: 14px;
-  background: linear-gradient(135deg, var(--accent), #818cf8);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 24px; margin-bottom: 4px;
-}
-#empty-state h2 { font-size: 20px; font-weight: 600; letter-spacing: -.4px; }
-#empty-state p  { color: var(--text-secondary); font-size: 13.5px; max-width: 380px; }
-.suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
-.chip {
-  padding: 7px 14px; border-radius: 20px; font-size: 12.5px;
-  background: var(--bg-surface); border: 1px solid var(--border);
-  color: var(--text-secondary); cursor: pointer;
-  transition: all var(--transition);
-}
-.chip:hover { border-color: var(--accent); color: var(--text-primary); background: var(--accent-glow); }
+    .sidebar-btn .btn-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 600;
+      background: var(--accent);
+      color: white;
+      border-radius: 10px;
+      padding: 1px 6px;
+    }
 
-/* Message rows */
-.msg-row {
-  display: flex; gap: 12px; margin-bottom: 6px;
-  animation: fadeUp .2s ease;
-}
-@keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+    .sidebar-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 8px 10px;
+    }
 
-.msg-row.user { flex-direction: row-reverse; }
+    .sidebar-bottom {
+      margin-top: auto;
+      padding: 10px;
+      border-top: 1px solid var(--border);
+    }
 
-.msg-avatar {
-  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 600; margin-top: 2px;
-}
-.msg-avatar.ai   { background: linear-gradient(135deg, var(--accent), #818cf8); color: white; }
-.msg-avatar.user { background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-secondary); }
+    /* Status dot */
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--text-dim);
+    }
 
-.msg-body { max-width: calc(100% - 46px); display: flex; flex-direction: column; gap: 4px; }
-.msg-row.user .msg-body { align-items: flex-end; }
+    .status-dot.ready {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
 
-.msg-meta { display: flex; align-items: center; gap: 6px; }
-.msg-row.user .msg-meta { flex-direction: row-reverse; }
-.msg-name { font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
-.msg-time { font-size: 10.5px; color: var(--text-dim); }
+    .status-dot.warn {
+      background: var(--yellow);
+    }
 
-.msg-bubble {
-  padding: 10px 14px; border-radius: var(--radius);
-  font-size: 13.5px; line-height: 1.65;
-  max-width: 100%;
-}
-.msg-bubble.ai   {
-  background: var(--bg-surface); border: 1px solid var(--border);
-  color: var(--text-primary); border-radius: 4px var(--radius) var(--radius) var(--radius);
-}
-.msg-bubble.user {
-  background: var(--user-bubble); border: 1px solid #2a3a50;
-  color: var(--text-primary); border-radius: var(--radius) 4px var(--radius) var(--radius);
-}
+    .status-dot.error {
+      background: var(--red);
+    }
 
-/* Markdown-ish in AI messages */
-.msg-bubble.ai p { margin: 0 0 8px; }
-.msg-bubble.ai p:last-child { margin-bottom: 0; }
-.msg-bubble.ai strong { color: #c4cbff; font-weight: 600; }
-.msg-bubble.ai code {
-  font-family: var(--mono); font-size: 12px;
-  background: #0f0f0f; color: #a5b4fc;
-  padding: 1px 5px; border-radius: 4px;
-  border: 1px solid var(--border);
-}
-.msg-bubble.ai pre {
-  background: #0a0a0a; border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 12px 14px;
-  overflow-x: auto; margin: 8px 0;
-}
-.msg-bubble.ai pre code { background: none; border: none; padding: 0; color: #e2e8f0; font-size: 12px; }
+    /* ── Main Area ───────────────────────────────────────────────────────────── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
 
-/* Typing indicator */
-.typing-dots { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
-.typing-dots span {
-  width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim);
-  animation: blink 1.2s ease infinite;
-}
-.typing-dots span:nth-child(2) { animation-delay: .2s; }
-.typing-dots span:nth-child(3) { animation-delay: .4s; }
-@keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+    /* ── Toolbar ─────────────────────────────────────────────────────────────── */
+    #toolbar {
+      height: var(--toolbar-h);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
 
-/* Sources accordion */
-.sources-row { margin-top: 6px; }
-.sources-toggle {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11.5px; color: var(--text-dim);
-  background: none; border: none; cursor: pointer;
-  padding: 3px 0; transition: color var(--transition);
-}
-.sources-toggle:hover { color: var(--text-secondary); }
-.sources-toggle svg { transition: transform var(--transition); }
-.sources-toggle.open svg { transform: rotate(90deg); }
-.sources-list {
-  display: none; flex-direction: column; gap: 6px;
-  margin-top: 8px; padding: 10px 12px;
-  background: #111; border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.sources-list.open { display: flex; }
-.source-item { display: flex; flex-direction: column; gap: 2px; }
-.source-item .src-name { font-size: 11px; font-weight: 600; color: #a5b4fc; }
-.source-item .src-excerpt { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+    .toolbar-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 16px;
+      transition: background var(--transition), color var(--transition);
+    }
 
-/* Feedback row */
-.feedback-row {
-  display: flex; align-items: center; gap: 6px;
-  margin-top: 6px; flex-wrap: wrap;
-}
-.fb-btn {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 9px; border-radius: 20px; font-size: 11.5px;
-  background: none; border: 1px solid var(--border);
-  color: var(--text-dim); cursor: pointer;
-  transition: all var(--transition);
-}
-.fb-btn:hover:not(.submitted) { border-color: var(--border-mid); color: var(--text-primary); }
-.fb-btn.good.selected { background: rgba(52,211,153,.12); border-color: var(--green); color: var(--green); }
-.fb-btn.bad.selected  { background: rgba(248,113,113,.12); border-color: var(--red);   color: var(--red); }
+    .toolbar-icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
 
-/* Inline comment */
-.fb-comment-wrap {
-  display: none; width: 100%; margin-top: 6px;
-  animation: fadeUp .15s ease;
-}
-.fb-comment-wrap.open { display: flex; gap: 6px; }
-.fb-comment-input {
-  flex: 1; padding: 7px 11px; border-radius: var(--radius-sm);
-  background: var(--bg-input); border: 1px solid var(--border);
-  color: var(--text-primary); font-family: var(--font); font-size: 12.5px;
-  outline: none; transition: border-color var(--transition);
-  resize: none; min-height: 36px; max-height: 120px;
-}
-.fb-comment-input:focus { border-color: var(--accent); }
-.fb-send-btn {
-  padding: 0 12px; border-radius: var(--radius-sm);
-  background: var(--accent); border: none; color: white;
-  font-size: 12px; font-weight: 500; cursor: pointer;
-  font-family: var(--font); transition: opacity var(--transition);
-  white-space: nowrap;
-}
-.fb-send-btn:hover { opacity: .85; }
-.fb-sent { font-size: 11.5px; color: var(--green); padding: 2px 0; }
+    .toolbar-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
 
-/* Model/mode badges on message */
-.msg-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
-.msg-tag {
-  font-size: 10px; padding: 2px 7px; border-radius: 10px;
-  background: var(--bg-hover); border: 1px solid var(--border);
-  color: var(--text-dim);
-}
-.msg-tag.cache { color: var(--yellow); border-color: rgba(251,191,36,.3); }
+    .toolbar-spacer {
+      flex: 1;
+    }
 
-/* ── Input Bar ───────────────────────────────────────────────────────────── */
-#input-zone {
-  flex-shrink: 0;
-  padding: 0 20px 16px;
-  background: var(--bg);
-}
+    .toolbar-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: border-color var(--transition), color var(--transition);
+    }
 
-.input-container {
-  max-width: 720px; margin: 0 auto;
-}
+    .toolbar-pill:hover {
+      border-color: var(--border-mid);
+      color: var(--text-primary);
+    }
 
-/* Options panel (Claude-style tray above input) */
-#options-tray {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: var(--radius) var(--radius) 0 0;
-  padding: 14px 16px;
-  display: none;
-  animation: slideUp .18s ease;
-}
-#options-tray.open { display: block; }
-@keyframes slideUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+    .toolbar-pill .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
 
-.options-tray-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 14px;
-}
-.options-tray-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .07em; }
-.tray-close {
-  background: none; border: none; color: var(--text-dim);
-  cursor: pointer; font-size: 16px; line-height: 1;
-  transition: color var(--transition);
-}
-.tray-close:hover { color: var(--text-primary); }
+    /* ── Chat Area ───────────────────────────────────────────────────────────── */
+    #chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 0 16px;
+      scroll-behavior: smooth;
+    }
 
-.options-section-title { font-size: 11px; color: var(--text-dim); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+    #chat-area::-webkit-scrollbar {
+      width: 4px;
+    }
 
-.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 16px; }
-.model-card {
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 9px 11px; border-radius: var(--radius-sm);
-  background: var(--bg-hover); border: 1px solid var(--border);
-  cursor: pointer; transition: all var(--transition);
-}
-.model-card:hover { border-color: var(--border-mid); background: #2a2a2a; }
-.model-card.selected { border-color: var(--accent); background: var(--accent-soft); }
-.model-card .card-top { display: flex; align-items: center; gap: 6px; }
-.model-card .card-icon { font-size: 14px; }
-.model-card .card-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-.model-card .card-desc { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+    #chat-area::-webkit-scrollbar-track {
+      background: transparent;
+    }
 
-.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.mode-card {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px; border-radius: var(--radius-sm);
-  background: var(--bg-hover); border: 1px solid var(--border);
-  cursor: pointer; transition: all var(--transition);
-}
-.mode-card:hover { border-color: var(--border-mid); background: #2a2a2a; }
-.mode-card.selected { border-color: var(--accent); background: var(--accent-soft); }
-.mode-card .mode-icon { font-size: 18px; flex-shrink: 0; }
-.mode-card .mode-text .mode-name  { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-.mode-card .mode-text .mode-desc  { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+    #chat-area::-webkit-scrollbar-thumb {
+      background: var(--border-mid);
+      border-radius: 4px;
+    }
 
-/* The actual input box */
-.input-box {
-  display: flex; align-items: flex-end; gap: 8px;
-  padding: 10px 10px 10px 14px;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition: border-color var(--transition);
-}
-.input-box.with-tray { border-radius: 0 0 var(--radius) var(--radius); }
-.input-box:focus-within { border-color: var(--border-mid); }
+    .chat-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
 
-#question-input {
-  flex: 1; background: none; border: none; outline: none;
-  color: var(--text-primary); font-family: var(--font);
-  font-size: 14px; line-height: 1.5; resize: none;
-  max-height: 160px; min-height: 22px;
-  padding: 2px 0;
-}
-#question-input::placeholder { color: var(--text-dim); }
+    /* Empty state */
+    #empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 16px;
+      text-align: center;
+      padding: 40px 20px;
+    }
 
-.input-actions { display: flex; align-items: center; gap: 4px; }
-.input-action-btn {
-  width: 32px; height: 32px; border-radius: var(--radius-sm);
-  display: flex; align-items: center; justify-content: center;
-  background: none; border: none; color: var(--text-dim);
-  cursor: pointer; font-size: 14px;
-  transition: background var(--transition), color var(--transition);
-}
-.input-action-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
-.input-action-btn.active { color: var(--accent); }
+    #empty-state .empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), #818cf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 4px;
+    }
 
-/* Options toggle button — shows current selections */
-#options-toggle-btn {
-  display: flex; align-items: center; gap: 6px;
-  padding: 5px 10px; border-radius: var(--radius-sm);
-  background: none; border: 1px solid var(--border);
-  color: var(--text-dim); cursor: pointer; font-size: 12px;
-  font-family: var(--font);
-  transition: all var(--transition);
-}
-#options-toggle-btn:hover { border-color: var(--border-mid); color: var(--text-secondary); }
-#options-toggle-btn.active { border-color: var(--accent); color: #a5b4fc; background: var(--accent-glow); }
-#options-toggle-btn .toggle-arrow { font-size: 9px; transition: transform var(--transition); }
-#options-toggle-btn.open .toggle-arrow { transform: rotate(180deg); }
+    #empty-state h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -.4px;
+    }
 
-#send-btn {
-  width: 34px; height: 34px; border-radius: var(--radius-sm);
-  display: flex; align-items: center; justify-content: center;
-  background: var(--accent); border: none; color: white;
-  cursor: pointer; font-size: 14px; flex-shrink: 0;
-  transition: opacity var(--transition), transform var(--transition);
-}
-#send-btn:hover:not(:disabled) { opacity: .85; }
-#send-btn:active:not(:disabled) { transform: scale(.93); }
-#send-btn:disabled { opacity: .3; cursor: not-allowed; }
+    #empty-state p {
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      max-width: 380px;
+    }
 
-.input-footer {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 5px 2px 0; gap: 8px;
-}
-.input-hint { font-size: 11px; color: var(--text-dim); }
+    .suggestion-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 8px;
+    }
 
-/* ── Panels (Upload, Stats, Learning) ───────────────────────────────────── */
-.panel-overlay {
-  display: none; position: fixed; inset: 0; z-index: 50;
-  background: rgba(0,0,0,.6); backdrop-filter: blur(4px);
-  animation: fadeIn .15s ease;
-}
-.panel-overlay.open { display: flex; align-items: center; justify-content: center; }
-@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+    .chip {
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
 
-.panel {
-  background: var(--bg-sidebar); border: 1px solid var(--border);
-  border-radius: 14px; padding: 24px;
-  width: 480px; max-width: 96vw; max-height: 90vh;
-  overflow-y: auto; animation: scaleIn .18s ease;
-}
-.panel::-webkit-scrollbar { width: 3px; }
-.panel::-webkit-scrollbar-thumb { background: var(--border-mid); border-radius: 4px; }
-@keyframes scaleIn { from{opacity:0;transform:scale(.96)} to{opacity:1;transform:none} }
-.panel h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
-.panel-close {
-  margin-left: auto; background: none; border: none;
-  color: var(--text-dim); cursor: pointer; font-size: 18px;
-  transition: color var(--transition);
-}
-.panel-close:hover { color: var(--text-primary); }
+    .chip:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+      background: var(--accent-glow);
+    }
 
-/* Stats grid */
-.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
-.stat-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
-.stat-card .stat-val { font-size: 22px; font-weight: 700; color: var(--text-primary); letter-spacing: -.5px; }
-.stat-card .stat-lbl { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+    /* Message rows */
+    .msg-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 6px;
+      animation: fadeUp .2s ease;
+    }
 
-/* Upload drop zone */
-.drop-zone {
-  border: 2px dashed var(--border); border-radius: var(--radius);
-  padding: 32px 24px; text-align: center;
-  cursor: pointer; transition: all var(--transition);
-  color: var(--text-secondary);
-}
-.drop-zone:hover, .drop-zone.dragging { border-color: var(--accent); color: var(--text-primary); background: var(--accent-glow); }
-.drop-zone .dz-icon { font-size: 28px; margin-bottom: 8px; }
-.drop-zone p { font-size: 13px; }
-.drop-zone small { font-size: 11.5px; color: var(--text-dim); }
-#file-input { display: none; }
-.file-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.file-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px; }
-.file-item .fi-icon { font-size: 15px; }
-.file-item .fi-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-item .fi-rm { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
-.file-item .fi-rm:hover { color: var(--red); }
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
 
-/* Action buttons */
-.btn-primary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 18px; border-radius: var(--radius-sm);
-  background: var(--accent); border: none; color: white;
-  font-family: var(--font); font-size: 13px; font-weight: 500;
-  cursor: pointer; transition: opacity var(--transition); width: 100%;
-}
-.btn-primary:hover { opacity: .85; }
-.btn-primary:disabled { opacity: .35; cursor: not-allowed; }
-.btn-secondary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 16px; border-radius: var(--radius-sm);
-  background: none; border: 1px solid var(--border); color: var(--text-secondary);
-  font-family: var(--font); font-size: 13px; cursor: pointer;
-  transition: all var(--transition); width: 100%;
-}
-.btn-secondary:hover { border-color: var(--border-mid); color: var(--text-primary); }
-.btn-secondary.danger:hover { border-color: var(--red); color: var(--red); }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
 
-/* Toast */
-#toast {
-  position: fixed; bottom: 24px; right: 24px; z-index: 100;
-  display: flex; flex-direction: column; gap: 6px;
-  pointer-events: none;
-}
-.toast-item {
-  padding: 9px 14px; border-radius: var(--radius-sm);
-  font-size: 12.5px; font-weight: 500;
-  background: var(--bg-surface); border: 1px solid var(--border);
-  color: var(--text-primary); pointer-events: none;
-  animation: toastIn .2s ease, toastOut .3s ease 2.5s forwards;
-  max-width: 280px;
-}
-.toast-item.success { border-color: rgba(52,211,153,.4); color: var(--green); }
-.toast-item.error   { border-color: rgba(248,113,113,.4); color: var(--red); }
-@keyframes toastIn  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
-@keyframes toastOut { to{opacity:0;transform:translateY(-4px)} }
+    .msg-row.user {
+      flex-direction: row-reverse;
+    }
 
-/* ── Init overlay ────────────────────────────────────────────────────────── */
-#init-overlay {
-  position: fixed; inset: 0; z-index: 200;
-  background: var(--bg);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 20px; text-align: center; padding: 24px;
-}
-#init-overlay .init-logo {
-  width: 60px; height: 60px; border-radius: 16px;
-  background: linear-gradient(135deg, var(--accent), #818cf8);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 28px; margin-bottom: 8px;
-}
-#init-overlay h1 { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
-#init-overlay p  { color: var(--text-secondary); font-size: 14px; max-width: 360px; }
-.init-spinner {
-  width: 36px; height: 36px; border: 3px solid var(--border);
-  border-top-color: var(--accent); border-radius: 50%;
-  animation: spin .8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-#init-overlay.hidden { display: none; }
+    .msg-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 2px;
+    }
 
-/* ── Scrollbar global ─────────────────────────────────────────────────────── */
-* { scrollbar-width: thin; scrollbar-color: var(--border-mid) transparent; }
+    .msg-avatar.ai {
+      background: linear-gradient(135deg, var(--accent), #818cf8);
+      color: white;
+    }
 
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 640px) {
-  .model-grid { grid-template-columns: 1fr 1fr; }
-  .mode-grid  { grid-template-columns: 1fr; }
-  .chat-inner { padding: 0 12px; }
-  #input-zone { padding: 0 12px 12px; }
-}
-</style>
+    .msg-avatar.user {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .msg-body {
+      max-width: calc(100% - 46px);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .msg-row.user .msg-body {
+      align-items: flex-end;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .msg-row.user .msg-meta {
+      flex-direction: row-reverse;
+    }
+
+    .msg-name {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-dim);
+    }
+
+    .msg-time {
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      font-size: 13.5px;
+      line-height: 1.65;
+      max-width: 100%;
+    }
+
+    .msg-bubble.ai {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 4px var(--radius) var(--radius) var(--radius);
+    }
+
+    .msg-bubble.user {
+      background: var(--user-bubble);
+      border: 1px solid #2a3a50;
+      color: var(--text-primary);
+      border-radius: var(--radius) 4px var(--radius) var(--radius);
+    }
+
+    /* Markdown-ish in AI messages */
+    .msg-bubble.ai p {
+      margin: 0 0 8px;
+    }
+
+    .msg-bubble.ai p:last-child {
+      margin-bottom: 0;
+    }
+
+    .msg-bubble.ai strong {
+      color: #c4cbff;
+      font-weight: 600;
+    }
+
+    .msg-bubble.ai code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #0f0f0f;
+      color: #a5b4fc;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .msg-bubble.ai pre {
+      background: #0a0a0a;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+
+    .msg-bubble.ai pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      color: #e2e8f0;
+      font-size: 12px;
+    }
+
+    /* Typing indicator */
+    .typing-dots {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 0;
+    }
+
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      animation: blink 1.2s ease infinite;
+    }
+
+    .typing-dots span:nth-child(2) {
+      animation-delay: .2s;
+    }
+
+    .typing-dots span:nth-child(3) {
+      animation-delay: .4s;
+    }
+
+    @keyframes blink {
+
+      0%,
+      80%,
+      100% {
+        opacity: .2
+      }
+
+      40% {
+        opacity: 1
+      }
+    }
+
+    /* Sources accordion */
+    .sources-row {
+      margin-top: 6px;
+    }
+
+    .sources-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 3px 0;
+      transition: color var(--transition);
+    }
+
+    .sources-toggle:hover {
+      color: var(--text-secondary);
+    }
+
+    .sources-toggle svg {
+      transition: transform var(--transition);
+    }
+
+    .sources-toggle.open svg {
+      transform: rotate(90deg);
+    }
+
+    .sources-list {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: #111;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .sources-list.open {
+      display: flex;
+    }
+
+    .source-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .source-item .src-name {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a5b4fc;
+    }
+
+    .source-item .src-excerpt {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Feedback row */
+    .feedback-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .fb-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 20px;
+      font-size: 11.5px;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .fb-btn:hover:not(.submitted) {
+      border-color: var(--border-mid);
+      color: var(--text-primary);
+    }
+
+    .fb-btn.good.selected {
+      background: rgba(52, 211, 153, .12);
+      border-color: var(--green);
+      color: var(--green);
+    }
+
+    .fb-btn.bad.selected {
+      background: rgba(248, 113, 113, .12);
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* Inline comment */
+    .fb-comment-wrap {
+      display: none;
+      width: 100%;
+      margin-top: 6px;
+      animation: fadeUp .15s ease;
+    }
+
+    .fb-comment-wrap.open {
+      display: flex;
+      gap: 6px;
+    }
+
+    .fb-comment-input {
+      flex: 1;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color var(--transition);
+      resize: none;
+      min-height: 36px;
+      max-height: 120px;
+    }
+
+    .fb-comment-input:focus {
+      border-color: var(--accent);
+    }
+
+    .fb-send-btn {
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      border: none;
+      color: white;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: var(--font);
+      transition: opacity var(--transition);
+      white-space: nowrap;
+    }
+
+    .fb-send-btn:hover {
+      opacity: .85;
+    }
+
+    .fb-sent {
+      font-size: 11.5px;
+      color: var(--green);
+      padding: 2px 0;
+    }
+
+    /* Model/mode badges on message */
+    .msg-tags {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .msg-tag {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: var(--bg-hover);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+
+    .msg-tag.cache {
+      color: var(--yellow);
+      border-color: rgba(251, 191, 36, .3);
+    }
+
+    /* ── Input Bar ───────────────────────────────────────────────────────────── */
+    #input-zone {
+      flex-shrink: 0;
+      padding: 0 20px 16px;
+      background: var(--bg);
+    }
+
+    .input-container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    /* Options panel (Claude-style tray above input) */
+    #options-tray {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: var(--radius) var(--radius) 0 0;
+      padding: 14px 16px;
+      display: none;
+      animation: slideUp .18s ease;
+    }
+
+    #options-tray.open {
+      display: block;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    .options-tray-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .options-tray-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+    }
+
+    .tray-close {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      transition: color var(--transition);
+    }
+
+    .tray-close:hover {
+      color: var(--text-primary);
+    }
+
+    .options-section-title {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      margin-bottom: 8px;
+    }
+
+    .model-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .model-card {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-hover);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .model-card:hover {
+      border-color: var(--border-mid);
+      background: #2a2a2a;
+    }
+
+    .model-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .model-card .card-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .model-card .card-icon {
+      font-size: 14px;
+    }
+
+    .model-card .card-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .model-card .card-desc {
+      font-size: 11px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .mode-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-hover);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .mode-card:hover {
+      border-color: var(--border-mid);
+      background: #2a2a2a;
+    }
+
+    .mode-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .mode-card .mode-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .mode-card .mode-text .mode-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .mode-card .mode-text .mode-desc {
+      font-size: 11px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+
+    /* The actual input box */
+    .input-box {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 10px 10px 10px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      transition: border-color var(--transition);
+    }
+
+    .input-box.with-tray {
+      border-radius: 0 0 var(--radius) var(--radius);
+    }
+
+    .input-box:focus-within {
+      border-color: var(--border-mid);
+    }
+
+    #question-input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      resize: none;
+      max-height: 160px;
+      min-height: 22px;
+      padding: 2px 0;
+    }
+
+    #question-input::placeholder {
+      color: var(--text-dim);
+    }
+
+    .input-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .input-action-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 14px;
+      transition: background var(--transition), color var(--transition);
+    }
+
+    .input-action-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-secondary);
+    }
+
+    .input-action-btn.active {
+      color: var(--accent);
+    }
+
+    /* Options toggle button — shows current selections */
+    #options-toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 12px;
+      font-family: var(--font);
+      transition: all var(--transition);
+    }
+
+    #options-toggle-btn:hover {
+      border-color: var(--border-mid);
+      color: var(--text-secondary);
+    }
+
+    #options-toggle-btn.active {
+      border-color: var(--accent);
+      color: #a5b4fc;
+      background: var(--accent-glow);
+    }
+
+    #options-toggle-btn .toggle-arrow {
+      font-size: 9px;
+      transition: transform var(--transition);
+    }
+
+    #options-toggle-btn.open .toggle-arrow {
+      transform: rotate(180deg);
+    }
+
+    #send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      border: none;
+      color: white;
+      cursor: pointer;
+      font-size: 14px;
+      flex-shrink: 0;
+      transition: opacity var(--transition), transform var(--transition);
+    }
+
+    #send-btn:hover:not(:disabled) {
+      opacity: .85;
+    }
+
+    #send-btn:active:not(:disabled) {
+      transform: scale(.93);
+    }
+
+    #send-btn:disabled {
+      opacity: .3;
+      cursor: not-allowed;
+    }
+
+    .input-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 2px 0;
+      gap: 8px;
+    }
+
+    .input-hint {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* ── Panels (Upload, Stats, Learning) ───────────────────────────────────── */
+    .panel-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, .6);
+      backdrop-filter: blur(4px);
+      animation: fadeIn .15s ease;
+    }
+
+    .panel-overlay.open {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0
+      }
+
+      to {
+        opacity: 1
+      }
+    }
+
+    .panel {
+      background: var(--bg-sidebar);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      width: 480px;
+      max-width: 96vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      animation: scaleIn .18s ease;
+    }
+
+    .panel::-webkit-scrollbar {
+      width: 3px;
+    }
+
+    .panel::-webkit-scrollbar-thumb {
+      background: var(--border-mid);
+      border-radius: 4px;
+    }
+
+    @keyframes scaleIn {
+      from {
+        opacity: 0;
+        transform: scale(.96)
+      }
+
+      to {
+        opacity: 1;
+        transform: none
+      }
+    }
+
+    .panel h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-close {
+      margin-left: auto;
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 18px;
+      transition: color var(--transition);
+    }
+
+    .panel-close:hover {
+      color: var(--text-primary);
+    }
+
+    /* Stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+
+    .stat-card .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -.5px;
+    }
+
+    .stat-card .stat-lbl {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    /* Upload drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 32px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all var(--transition);
+      color: var(--text-secondary);
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragging {
+      border-color: var(--accent);
+      color: var(--text-primary);
+      background: var(--accent-glow);
+    }
+
+    .drop-zone .dz-icon {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .drop-zone p {
+      font-size: 13px;
+    }
+
+    .drop-zone small {
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+
+    #file-input {
+      display: none;
+    }
+
+    .file-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+    }
+
+    .file-item .fi-icon {
+      font-size: 15px;
+    }
+
+    .file-item .fi-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-item .fi-rm {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .file-item .fi-rm:hover {
+      color: var(--red);
+    }
+
+    /* Action buttons */
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      border: none;
+      color: white;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity var(--transition);
+      width: 100%;
+    }
+
+    .btn-primary:hover {
+      opacity: .85;
+    }
+
+    .btn-primary:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all var(--transition);
+      width: 100%;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-mid);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary.danger:hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .toast-item {
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 500;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      pointer-events: none;
+      animation: toastIn .2s ease, toastOut .3s ease 2.5s forwards;
+      max-width: 280px;
+    }
+
+    .toast-item.success {
+      border-color: rgba(52, 211, 153, .4);
+      color: var(--green);
+    }
+
+    .toast-item.error {
+      border-color: rgba(248, 113, 113, .4);
+      color: var(--red);
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px)
+      }
+
+      to {
+        opacity: 1;
+        transform: none
+      }
+    }
+
+    @keyframes toastOut {
+      to {
+        opacity: 0;
+        transform: translateY(-4px)
+      }
+    }
+
+    /* ── Init overlay ────────────────────────────────────────────────────────── */
+    #init-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #init-overlay .init-logo {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--accent), #818cf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    #init-overlay h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -.5px;
+    }
+
+    #init-overlay p {
+      color: var(--text-secondary);
+      font-size: 14px;
+      max-width: 360px;
+    }
+
+    .init-spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    #init-overlay.hidden {
+      display: none;
+    }
+
+    /* ── Scrollbar global ─────────────────────────────────────────────────────── */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-mid) transparent;
+    }
+
+    /* ── Responsive ────────────────────────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      .model-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .mode-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .chat-inner {
+        padding: 0 12px;
+      }
+
+      #input-zone {
+        padding: 0 12px 12px;
+      }
+    }
+  </style>
 </head>
+
 <body>
 
-<!-- Init overlay -->
-<div id="init-overlay">
-  <div class="init-logo">📚</div>
-  <h1>RAG System</h1>
-  <p>Conectando ao servidor e carregando configurações...</p>
-  <div class="init-spinner"></div>
-  <p id="init-status" style="font-size:12px;color:var(--text-dim)"></p>
-</div>
+  <!-- Init overlay -->
+  <div id="init-overlay">
+    <div class="init-logo">📚</div>
+    <h1>RAG System</h1>
+    <p>Conectando ao servidor e carregando configurações...</p>
+    <div class="init-spinner"></div>
+    <p id="init-status" style="font-size:12px;color:var(--text-dim)"></p>
+  </div>
 
-<!-- App shell -->
-<div id="app">
+  <!-- App shell -->
+  <div id="app">
 
-  <!-- Sidebar -->
-  <nav id="sidebar">
-    <div class="sidebar-logo">
-      <div class="logo-icon">📚</div>
-      <span class="logo-text">RAG System</span>
-    </div>
-
-    <div class="sidebar-section">
-      <div class="sidebar-label">Sistema</div>
-      <button class="sidebar-btn active" id="sb-chat">
-        <span class="btn-icon">💬</span> Chat
-      </button>
-      <button class="sidebar-btn" id="sb-docs" onclick="openPanel('upload-panel')">
-        <span class="btn-icon">📄</span> Documentos
-        <span class="btn-badge" id="doc-count-badge" style="display:none"></span>
-      </button>
-      <button class="sidebar-btn" id="sb-drive" onclick="openPanel('drive-panel')">
-        <span class="btn-icon">☁️</span> Google Drive
-      </button>
-      <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
-        <span class="btn-icon">📘</span> Confluence
-      </button>
-      <button class="sidebar-btn" id="sb-scraper" onclick="openPanel('scraper-panel')">
-        <span class="btn-icon">🌐</span> Web Scraper
-      </button>
-      <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
-        <span class="btn-icon">📊</span> Estatísticas
-      </button>
-      <button class="sidebar-btn" id="sb-learn" onclick="openPanel('learn-panel')">
-        <span class="btn-icon">🧠</span> Aprendizado
-        <span class="btn-badge" id="learn-badge" style="display:none">!</span>
-      </button>
-    </div>
-
-    <div class="sidebar-divider"></div>
-
-    <div class="sidebar-section">
-      <div class="sidebar-label">Ações</div>
-      <button class="sidebar-btn" id="sb-build" onclick="buildKnowledgeBase()">
-        <span class="btn-icon">🔨</span> Construir Base
-      </button>
-      <button class="sidebar-btn" onclick="clearCache()">
-        <span class="btn-icon">🗑️</span> Limpar Cache
-      </button>
-      <button class="sidebar-btn" onclick="clearHistory()">
-        <span class="btn-icon">↺</span> Limpar Chat
-      </button>
-    </div>
-
-    <div class="sidebar-bottom">
-      <button class="sidebar-btn" id="status-btn">
-        <span class="status-dot" id="status-dot"></span>
-        <span id="status-label">Verificando...</span>
-      </button>
-    </div>
-  </nav>
-
-  <!-- Main -->
-  <div id="main">
-
-    <!-- Toolbar -->
-    <header id="toolbar">
-      <button class="toolbar-icon-btn" onclick="toggleSidebar()" title="Menu">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-      </button>
-      <span class="toolbar-title">Chat</span>
-      <div class="toolbar-spacer"></div>
-      <div class="toolbar-pill" id="active-model-pill">
-        <span class="pill-dot"></span>
-        <span id="active-model-label">—</span>
+    <!-- Sidebar -->
+    <nav id="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">📚</div>
+        <span class="logo-text">RAG System</span>
       </div>
-      <div class="toolbar-pill" id="active-mode-pill" style="margin-left:4px">
-        <span id="active-mode-label">—</span>
-      </div>
-    </header>
 
-    <!-- Chat -->
-    <div id="chat-area">
-      <div class="chat-inner">
-        <div id="empty-state">
-          <div class="empty-icon">📚</div>
-          <h2>Como posso ajudar?</h2>
-          <p>Faça perguntas sobre os documentos carregados. Escolha o modelo e o modo de conhecimento no painel abaixo.</p>
-          <div class="suggestion-chips" id="suggestion-chips">
-            <div class="chip" onclick="useChip(this)">Resumo dos documentos</div>
-            <div class="chip" onclick="useChip(this)">Principais tópicos abordados</div>
-            <div class="chip" onclick="useChip(this)">Quais documentos estão carregados?</div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Sistema</div>
+        <button class="sidebar-btn active" id="sb-chat">
+          <span class="btn-icon">💬</span> Chat
+        </button>
+        <button class="sidebar-btn" id="sb-docs" onclick="openPanel('upload-panel')">
+          <span class="btn-icon">📄</span> Documentos
+          <span class="btn-badge" id="doc-count-badge" style="display:none"></span>
+        </button>
+        <button class="sidebar-btn" id="sb-drive" onclick="openPanel('drive-panel')">
+          <span class="btn-icon">☁️</span> Google Drive
+        </button>
+        <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
+          <span class="btn-icon">📘</span> Confluence
+        </button>
+        <button class="sidebar-btn" id="sb-scraper" onclick="openPanel('scraper-panel')">
+          <span class="btn-icon">🌐</span> Web Scraper
+        </button>
+        <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
+          <span class="btn-icon">📊</span> Estatísticas
+        </button>
+        <button class="sidebar-btn" id="sb-learn" onclick="openPanel('learn-panel')">
+          <span class="btn-icon">🧠</span> Aprendizado
+          <span class="btn-badge" id="learn-badge" style="display:none">!</span>
+        </button>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Ações</div>
+        <button class="sidebar-btn" id="sb-build" onclick="buildKnowledgeBase()">
+          <span class="btn-icon">🔨</span> Construir Base
+        </button>
+        <button class="sidebar-btn" onclick="clearCache()">
+          <span class="btn-icon">🗑️</span> Limpar Cache
+        </button>
+        <button class="sidebar-btn" onclick="newChat()">
+          <span class="btn-icon">↺</span> Nova Conversa
+        </button>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button class="sidebar-btn" id="status-btn">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-label">Verificando...</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Main -->
+    <div id="main">
+
+      <!-- Toolbar -->
+      <header id="toolbar">
+        <button class="toolbar-icon-btn" onclick="toggleSidebar()" title="Menu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+        <span class="toolbar-title">Chat</span>
+        <div class="toolbar-spacer"></div>
+        <div class="toolbar-pill" id="active-model-pill">
+          <span class="pill-dot"></span>
+          <span id="active-model-label">—</span>
+        </div>
+        <div class="toolbar-pill" id="active-mode-pill" style="margin-left:4px">
+          <span id="active-mode-label">—</span>
+        </div>
+      </header>
+
+      <!-- Chat -->
+      <div id="chat-area">
+        <div class="chat-inner">
+          <div id="empty-state">
+            <div class="empty-icon">📚</div>
+            <h2>Como posso ajudar?</h2>
+            <p>Faça perguntas sobre os documentos carregados. Escolha o modelo e o modo de conhecimento no painel
+              abaixo.</p>
+            <div class="suggestion-chips" id="suggestion-chips">
+              <div class="chip" onclick="useChip(this)">Resumo dos documentos</div>
+              <div class="chip" onclick="useChip(this)">Principais tópicos abordados</div>
+              <div class="chip" onclick="useChip(this)">Quais documentos estão carregados?</div>
+            </div>
+          </div>
+          <div id="messages"></div>
+        </div>
+      </div>
+
+      <!-- Input zone -->
+      <div id="input-zone">
+        <div class="input-container">
+
+          <!-- Options tray (opens upward) -->
+          <div id="options-tray">
+            <div class="options-tray-header">
+              <span class="options-tray-title">Configurações da resposta</span>
+              <button class="tray-close" onclick="closeTray()">✕</button>
+            </div>
+
+            <div class="options-section-title">Modelo</div>
+            <div class="model-grid" id="model-grid"><!-- JS --></div>
+
+            <div class="options-section-title">Modo de conhecimento</div>
+            <div class="mode-grid" id="mode-grid"><!-- JS --></div>
+          </div>
+
+          <!-- Input box -->
+          <div class="input-box" id="input-box">
+            <textarea id="question-input" placeholder="Faça uma pergunta sobre seus documentos..." rows="1"></textarea>
+            <div class="input-actions">
+              <button id="options-toggle-btn" onclick="toggleTray()" title="Modelo e modo">
+                <span id="toggle-label">⚡ Mistral</span>
+                <span class="toggle-arrow">▲</span>
+              </button>
+              <button id="send-btn" onclick="sendQuestion()" title="Enviar (Enter)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="input-footer">
+            <span class="input-hint">Enter para enviar · Shift+Enter para nova linha</span>
+            <span class="input-hint" id="cache-hint"></span>
           </div>
         </div>
-        <div id="messages"></div>
       </div>
-    </div>
+    </div><!-- /main -->
+  </div><!-- /app -->
 
-    <!-- Input zone -->
-    <div id="input-zone">
-      <div class="input-container">
+  <!-- ── Panels ─────────────────────────────────────────────────────────────── -->
 
-        <!-- Options tray (opens upward) -->
-        <div id="options-tray">
-          <div class="options-tray-header">
-            <span class="options-tray-title">Configurações da resposta</span>
-            <button class="tray-close" onclick="closeTray()">✕</button>
-          </div>
+  <!-- Upload panel -->
+  <div class="panel-overlay" id="upload-panel" onclick="handleOverlayClick(event,'upload-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>📄 Documentos <button class="panel-close" onclick="closePanel('upload-panel')">✕</button></h2>
 
-          <div class="options-section-title">Modelo</div>
-          <div class="model-grid" id="model-grid"><!-- JS --></div>
-
-          <div class="options-section-title">Modo de conhecimento</div>
-          <div class="mode-grid" id="mode-grid"><!-- JS --></div>
-        </div>
-
-        <!-- Input box -->
-        <div class="input-box" id="input-box">
-          <textarea
-            id="question-input"
-            placeholder="Faça uma pergunta sobre seus documentos..."
-            rows="1"
-          ></textarea>
-          <div class="input-actions">
-            <button id="options-toggle-btn" onclick="toggleTray()" title="Modelo e modo">
-              <span id="toggle-label">⚡ Mistral</span>
-              <span class="toggle-arrow">▲</span>
-            </button>
-            <button id="send-btn" onclick="sendQuestion()" title="Enviar (Enter)">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="input-footer">
-          <span class="input-hint">Enter para enviar · Shift+Enter para nova linha</span>
-          <span class="input-hint" id="cache-hint"></span>
-        </div>
+      <div id="doc-list-section" style="margin-bottom:16px">
+        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Documentos carregados</div>
+        <div id="doc-list" style="display:flex;flex-direction:column;gap:4px"></div>
       </div>
-    </div>
-  </div><!-- /main -->
-</div><!-- /app -->
 
-<!-- ── Panels ─────────────────────────────────────────────────────────────── -->
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="dz-icon">📂</div>
+        <p>Clique ou arraste arquivos aqui</p>
+        <small>PDF, TXT, DOCX, MD</small>
+      </div>
+      <input type="file" id="file-input" multiple accept=".pdf,.txt,.docx,.md" onchange="handleFileSelect(event)">
+      <div class="file-list" id="staged-files"></div>
 
-<!-- Upload panel -->
-<div class="panel-overlay" id="upload-panel" onclick="handleOverlayClick(event,'upload-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>📄 Documentos <button class="panel-close" onclick="closePanel('upload-panel')">✕</button></h2>
-
-    <div id="doc-list-section" style="margin-bottom:16px">
-      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Documentos carregados</div>
-      <div id="doc-list" style="display:flex;flex-direction:column;gap:4px"></div>
-    </div>
-
-    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
-      <div class="dz-icon">📂</div>
-      <p>Clique ou arraste arquivos aqui</p>
-      <small>PDF, TXT, DOCX, MD</small>
-    </div>
-    <input type="file" id="file-input" multiple accept=".pdf,.txt,.docx,.md" onchange="handleFileSelect(event)">
-    <div class="file-list" id="staged-files"></div>
-
-    <div style="display:flex;gap:8px;margin-top:14px">
-      <button class="btn-secondary" onclick="closePanel('upload-panel')">Cancelar</button>
-      <button class="btn-primary" id="upload-btn" onclick="uploadFiles()" disabled>
-        ⬆ Enviar arquivos
-      </button>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn-secondary" onclick="closePanel('upload-panel')">Cancelar</button>
+        <button class="btn-primary" id="upload-btn" onclick="uploadFiles()" disabled>
+          ⬆ Enviar arquivos
+        </button>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- Stats panel -->
-<div class="panel-overlay" id="stats-panel" onclick="handleOverlayClick(event,'stats-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>📊 Estatísticas <button class="panel-close" onclick="closePanel('stats-panel')">✕</button></h2>
-    <div class="stats-grid" id="stats-grid">
-      <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-lbl">Perguntas totais</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-helpful">—</div><div class="stat-lbl">Taxa útil</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-thumbsup">—</div><div class="stat-lbl">👍 Úteis</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-thumbsdn">—</div><div class="stat-lbl">👎 Não úteis</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-cached">—</div><div class="stat-lbl">Respostas em cache</div></div>
-      <div class="stat-card"><div class="stat-val" id="st-hitrate">—</div><div class="stat-lbl">Taxa de acerto cache</div></div>
-    </div>
-    <button class="btn-secondary danger" onclick="clearCache()">🗑️ Limpar cache</button>
-  </div>
-</div>
-
-<!-- Learning panel -->
-<div class="panel-overlay" id="learn-panel" onclick="handleOverlayClick(event,'learn-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>🧠 Aprendizado <button class="panel-close" onclick="closePanel('learn-panel')">✕</button></h2>
-
-    <div class="stats-grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:16px">
-      <div class="stat-card"><div class="stat-val" id="lrn-rules">—</div><div class="stat-lbl">Regras ativas</div></div>
-      <div class="stat-card"><div class="stat-val" id="lrn-examples">—</div><div class="stat-lbl">Exemplos Q&A</div></div>
-      <div class="stat-card"><div class="stat-val" id="lrn-pending">—</div><div class="stat-lbl">Feedbacks pendentes</div></div>
-    </div>
-
-    <div id="rules-preview" style="margin-bottom:16px;display:none">
-      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Regras aprendidas</div>
-      <div id="rules-list" style="display:flex;flex-direction:column;gap:4px"></div>
-    </div>
-
-    <div style="display:flex;gap:8px">
-      <button class="btn-secondary danger" onclick="resetLearning()">Resetar</button>
-      <button class="btn-primary" id="learn-btn" onclick="runLearning()">
-        🔍 Analisar e Aprender
-      </button>
+  <!-- Stats panel -->
+  <div class="panel-overlay" id="stats-panel" onclick="handleOverlayClick(event,'stats-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>📊 Estatísticas <button class="panel-close" onclick="closePanel('stats-panel')">✕</button></h2>
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="st-total">—</div>
+          <div class="stat-lbl">Perguntas totais</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="st-helpful">—</div>
+          <div class="stat-lbl">Taxa útil</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="st-thumbsup">—</div>
+          <div class="stat-lbl">👍 Úteis</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="st-thumbsdn">—</div>
+          <div class="stat-lbl">👎 Não úteis</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="st-cached">—</div>
+          <div class="stat-lbl">Respostas em cache</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="st-hitrate">—</div>
+          <div class="stat-lbl">Taxa de acerto cache</div>
+        </div>
+      </div>
+      <button class="btn-secondary danger" onclick="clearCache()">🗑️ Limpar cache</button>
     </div>
   </div>
-</div>
 
-<!-- Google Drive panel -->
-<div class="panel-overlay" id="drive-panel" onclick="handleOverlayClick(event,'drive-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>☁️ Google Drive <button class="panel-close" onclick="closePanel('drive-panel')">✕</button></h2>
+  <!-- Learning panel -->
+  <div class="panel-overlay" id="learn-panel" onclick="handleOverlayClick(event,'learn-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>🧠 Aprendizado <button class="panel-close" onclick="closePanel('learn-panel')">✕</button></h2>
 
-    <div id="drive-not-configured" style="display:none">
-      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
-        Para conectar o Google Drive, você precisa configurar as credenciais OAuth2.
-        Baixe o arquivo <code>google_credentials.json</code> do Google Cloud Console e
-        salve em <code>config/google_credentials.json</code>.
-      </p>
-      <a href="https://console.cloud.google.com/apis/credentials" target="_blank"
-         style="color:var(--accent);font-size:13px">→ Abrir Google Cloud Console</a>
-    </div>
-
-    <div id="drive-not-authed" style="display:none">
-      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
-        Autorize o acesso ao Google Drive para sincronizar documentos.
-      </p>
-      <button class="btn-primary" onclick="driveAuth()">🔑 Autorizar com Google</button>
-    </div>
-
-    <div id="drive-authed" style="display:none">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-        <span class="status-dot ready"></span>
-        <span style="font-size:13px;color:var(--green)">Conectado ao Google Drive</span>
-        <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
-                onclick="driveDisconnect()">Desconectar</button>
+      <div class="stats-grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:16px">
+        <div class="stat-card">
+          <div class="stat-val" id="lrn-rules">—</div>
+          <div class="stat-lbl">Regras ativas</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="lrn-examples">—</div>
+          <div class="stat-lbl">Exemplos Q&A</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="lrn-pending">—</div>
+          <div class="stat-lbl">Feedbacks pendentes</div>
+        </div>
       </div>
 
-      <div style="margin-bottom:12px">
-        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
-          ID da pasta (opcional — deixe vazio para sincronizar tudo)
-        </label>
-        <input id="drive-folder-id" type="text" placeholder="ID da pasta do Drive"
-               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
-                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
-      </div>
-
-      <div id="drive-files-list" style="margin-bottom:16px;max-height:200px;overflow-y:auto;display:none">
-        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Arquivos encontrados</div>
-        <div id="drive-files-inner"></div>
+      <div id="rules-preview" style="margin-bottom:16px;display:none">
+        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Regras aprendidas</div>
+        <div id="rules-list" style="display:flex;flex-direction:column;gap:4px"></div>
       </div>
 
       <div style="display:flex;gap:8px">
-        <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="driveListFiles()">
-          🔍 Listar arquivos
-        </button>
-        <button class="btn-primary" id="drive-sync-btn" onclick="driveSync()">
-          🔄 Sincronizar documentos
+        <button class="btn-secondary danger" onclick="resetLearning()">Resetar</button>
+        <button class="btn-primary" id="learn-btn" onclick="runLearning()">
+          🔍 Analisar e Aprender
         </button>
       </div>
     </div>
   </div>
-</div>
 
-<!-- Confluence panel -->
-<div class="panel-overlay" id="confluence-panel" onclick="handleOverlayClick(event,'confluence-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>📘 Confluence <button class="panel-close" onclick="closePanel('confluence-panel')">✕</button></h2>
+  <!-- Google Drive panel -->
+  <div class="panel-overlay" id="drive-panel" onclick="handleOverlayClick(event,'drive-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>☁️ Google Drive <button class="panel-close" onclick="closePanel('drive-panel')">✕</button></h2>
 
-    <div id="confluence-not-configured">
-      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
-        Configure o acesso ao Confluence com seu token de API.
-      </p>
+      <div id="drive-not-configured" style="display:none">
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+          Para conectar o Google Drive, você precisa configurar as credenciais OAuth2.
+          Baixe o arquivo <code>google_credentials.json</code> do Google Cloud Console e
+          salve em <code>config/google_credentials.json</code>.
+        </p>
+        <a href="https://console.cloud.google.com/apis/credentials" target="_blank"
+          style="color:var(--accent);font-size:13px">→ Abrir Google Cloud Console</a>
+      </div>
 
-      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
-        <div>
-          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
-            URL do Confluence
-          </label>
-          <input id="cf-url" type="text" placeholder="https://sua-empresa.atlassian.net"
-                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
-                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+      <div id="drive-not-authed" style="display:none">
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+          Autorize o acesso ao Google Drive para sincronizar documentos.
+        </p>
+        <button class="btn-primary" onclick="driveAuth()">🔑 Autorizar com Google</button>
+      </div>
+
+      <div id="drive-authed" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+          <span class="status-dot ready"></span>
+          <span style="font-size:13px;color:var(--green)">Conectado ao Google Drive</span>
+          <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
+            onclick="driveDisconnect()">Desconectar</button>
         </div>
-        <div>
-          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
-            Email / Usuário
+
+        <div style="margin-bottom:12px">
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
+            ID da pasta (opcional — deixe vazio para sincronizar tudo)
           </label>
-          <input id="cf-email" type="text" placeholder="seu@email.com"
-                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
-                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          <input id="drive-folder-id" type="text" placeholder="ID da pasta do Drive" style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
         </div>
-        <div>
-          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
-            Token de API
-            <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank"
-               style="color:var(--accent);font-size:11px;margin-left:6px">→ Gerar token</a>
-          </label>
-          <input id="cf-token" type="password" placeholder="Token de API Atlassian"
-                 style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
-                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+
+        <div id="drive-files-list" style="margin-bottom:16px;max-height:200px;overflow-y:auto;display:none">
+          <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Arquivos encontrados</div>
+          <div id="drive-files-inner"></div>
+        </div>
+
+        <div style="display:flex;gap:8px">
+          <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="driveListFiles()">
+            🔍 Listar arquivos
+          </button>
+          <button class="btn-primary" id="drive-sync-btn" onclick="driveSync()">
+            🔄 Sincronizar documentos
+          </button>
         </div>
       </div>
-      <button class="btn-primary" onclick="confluenceSaveConfig()">🔗 Conectar</button>
     </div>
+  </div>
 
-    <div id="confluence-configured" style="display:none">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-        <span class="status-dot ready"></span>
-        <span id="cf-connected-label" style="font-size:13px;color:var(--green)">Conectado</span>
-        <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
-                onclick="confluenceDisconnect()">Reconfigurar</button>
+  <!-- Confluence panel -->
+  <div class="panel-overlay" id="confluence-panel" onclick="handleOverlayClick(event,'confluence-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>📘 Confluence <button class="panel-close" onclick="closePanel('confluence-panel')">✕</button></h2>
+
+      <div id="confluence-not-configured">
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+          Configure o acesso ao Confluence com seu token de API.
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
+          <div>
+            <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+              URL do Confluence
+            </label>
+            <input id="cf-url" type="text" placeholder="https://sua-empresa.atlassian.net" style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          </div>
+          <div>
+            <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+              Email / Usuário
+            </label>
+            <input id="cf-email" type="text" placeholder="seu@email.com" style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          </div>
+          <div>
+            <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+              Token de API
+              <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank"
+                style="color:var(--accent);font-size:11px;margin-left:6px">→ Gerar token</a>
+            </label>
+            <input id="cf-token" type="password" placeholder="Token de API Atlassian" style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          </div>
+        </div>
+        <button class="btn-primary" onclick="confluenceSaveConfig()">🔗 Conectar</button>
       </div>
 
-      <div style="margin-bottom:12px">
-        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
-          Espaço para sincronizar
-        </label>
-        <select id="cf-space-select"
-                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+      <div id="confluence-configured" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+          <span class="status-dot ready"></span>
+          <span id="cf-connected-label" style="font-size:13px;color:var(--green)">Conectado</span>
+          <button class="btn-secondary" style="margin-left:auto;width:auto;padding:5px 12px;font-size:12px"
+            onclick="confluenceDisconnect()">Reconfigurar</button>
+        </div>
+
+        <div style="margin-bottom:12px">
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:6px">
+            Espaço para sincronizar
+          </label>
+          <select id="cf-space-select" style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
-          <option value="">Selecione um espaço...</option>
-        </select>
-      </div>
+            <option value="">Selecione um espaço...</option>
+          </select>
+        </div>
 
-      <div style="display:flex;gap:8px">
-        <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="confluenceListPages()">
-          📋 Ver páginas
-        </button>
-        <button class="btn-primary" id="cf-sync-btn" onclick="confluenceSync()">
-          🔄 Sincronizar espaço
-        </button>
-      </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-secondary" style="width:auto;padding:8px 14px" onclick="confluenceListPages()">
+            📋 Ver páginas
+          </button>
+          <button class="btn-primary" id="cf-sync-btn" onclick="confluenceSync()">
+            🔄 Sincronizar espaço
+          </button>
+        </div>
 
-      <div id="cf-pages-list" style="margin-top:12px;max-height:200px;overflow-y:auto;display:none">
-        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas do espaço</div>
-        <div id="cf-pages-inner"></div>
+        <div id="cf-pages-list" style="margin-top:12px;max-height:200px;overflow-y:auto;display:none">
+          <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas do espaço</div>
+          <div id="cf-pages-inner"></div>
+        </div>
       </div>
     </div>
   </div>
-</div>
 
-<!-- Web Scraper Panel -->
-<div class="panel-overlay" id="scraper-panel" onclick="handleOverlayClick(event,'scraper-panel')">
-  <div class="panel" onclick="event.stopPropagation()">
-    <h2>🌐 Web Scraper <button class="panel-close" onclick="closePanel('scraper-panel')">✕</button></h2>
+  <!-- Web Scraper Panel -->
+  <div class="panel-overlay" id="scraper-panel" onclick="handleOverlayClick(event,'scraper-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>🌐 Web Scraper <button class="panel-close" onclick="closePanel('scraper-panel')">✕</button></h2>
 
-    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
-      Cole uma URL para baixar a página como documento. Ative o crawling para capturar subpáginas automaticamente.
-    </p>
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">
+        Cole uma URL para baixar a página como documento. Ative o crawling para capturar subpáginas automaticamente.
+      </p>
 
-    <!-- URL input -->
-    <div style="margin-bottom:12px">
-      <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">URL da página</label>
-      <input id="scraper-url" type="url" placeholder="https://docs.exemplo.com/guia"
-             style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+      <!-- URL input -->
+      <div style="margin-bottom:12px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">URL da página</label>
+        <input id="scraper-url" type="url" placeholder="https://docs.exemplo.com/guia"
+          style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
                     border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
-    </div>
-
-    <!-- Crawling toggle -->
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-secondary)">
-        <input type="checkbox" id="scraper-crawl-toggle" onchange="scraperToggleCrawl(this.checked)"
-               style="width:16px;height:16px;cursor:pointer">
-        Crawling — seguir links internos
-      </label>
-    </div>
-
-    <!-- Depth selector (oculto por padrão) -->
-    <div id="scraper-depth-row" style="display:none;margin-bottom:16px;
-         background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px">
-      <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:8px">
-        Profundidade de crawling
-      </label>
-      <div style="display:flex;gap:8px">
-        <button class="scraper-depth-btn active" data-depth="1" onclick="scraperSetDepth(1)">1 nível</button>
-        <button class="scraper-depth-btn" data-depth="2" onclick="scraperSetDepth(2)">2 níveis</button>
-        <button class="scraper-depth-btn" data-depth="3" onclick="scraperSetDepth(3)">3 níveis</button>
       </div>
-      <div style="margin-top:8px;font-size:11.5px;color:var(--text-dim)" id="scraper-depth-hint">
-        Seguirá apenas os links diretos da página raiz.
-      </div>
-      <div style="margin-top:8px">
-        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
-          Máx. de páginas
+
+      <!-- Crawling toggle -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <label
+          style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-secondary)">
+          <input type="checkbox" id="scraper-crawl-toggle" onchange="scraperToggleCrawl(this.checked)"
+            style="width:16px;height:16px;cursor:pointer">
+          Crawling — seguir links internos
         </label>
-        <input id="scraper-max-pages" type="number" value="20" min="1" max="100"
-               style="width:80px;padding:6px 10px;background:var(--bg-input);border:1px solid var(--border);
-                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
       </div>
-    </div>
 
-    <button class="btn-primary" id="scraper-sync-btn" onclick="scraperSync()">
-      🔄 Iniciar scraping
-    </button>
+      <!-- Depth selector (oculto por padrão) -->
+      <div id="scraper-depth-row" style="display:none;margin-bottom:16px;
+         background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:8px">
+          Profundidade de crawling
+        </label>
+        <div style="display:flex;gap:8px">
+          <button class="scraper-depth-btn active" data-depth="1" onclick="scraperSetDepth(1)">1 nível</button>
+          <button class="scraper-depth-btn" data-depth="2" onclick="scraperSetDepth(2)">2 níveis</button>
+          <button class="scraper-depth-btn" data-depth="3" onclick="scraperSetDepth(3)">3 níveis</button>
+        </div>
+        <div style="margin-top:8px;font-size:11.5px;color:var(--text-dim)" id="scraper-depth-hint">
+          Seguirá apenas os links diretos da página raiz.
+        </div>
+        <div style="margin-top:8px">
+          <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+            Máx. de páginas
+          </label>
+          <input id="scraper-max-pages" type="number" value="20" min="1" max="100" style="width:80px;padding:6px 10px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+        </div>
+      </div>
 
-    <!-- Resultado -->
-    <div id="scraper-result" style="display:none;margin-top:16px">
-      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas capturadas</div>
-      <div id="scraper-result-inner"
-           style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+      <button class="btn-primary" id="scraper-sync-btn" onclick="scraperSync()">
+        🔄 Iniciar scraping
+      </button>
+
+      <!-- Resultado -->
+      <div id="scraper-result" style="display:none;margin-top:16px">
+        <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">Páginas capturadas</div>
+        <div id="scraper-result-inner"
+          style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+      </div>
     </div>
   </div>
-</div>
 
-<style>
-.scraper-depth-btn {
-  padding: 5px 14px;
-  font-size: 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background .15s, color .15s;
-}
-.scraper-depth-btn.active {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
-}
-</style>
+  <style>
+    .scraper-depth-btn {
+      padding: 5px 14px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
 
-<!-- Toast -->
-<div id="toast"></div>
+    .scraper-depth-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+  </style>
 
-<!-- Rebuild progress banner -->
-<!-- Rebuild progress — canto inferior esquerdo ao lado do status do sistema -->
-<div id="rebuild-banner" style="display:none;position:fixed;bottom:14px;left:14px;
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Rebuild progress banner -->
+  <!-- Rebuild progress — canto inferior esquerdo ao lado do status do sistema -->
+  <div id="rebuild-banner" style="display:none;position:fixed;bottom:14px;left:14px;
      background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius);
      padding:7px 14px;font-size:12px;color:var(--text-secondary);
      align-items:center;gap:8px;z-index:9999;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:280px">
-  <span id="rebuild-banner-icon">⏳</span>
-  <span id="rebuild-banner-text">Reconstruindo base...</span>
-</div>
+    <span id="rebuild-banner-icon">⏳</span>
+    <span id="rebuild-banner-text">Reconstruindo base...</span>
+  </div>
 
-<script>
-// ── State ─────────────────────────────────────────────────────────────────────
-const API = '';  // same-origin; change to 'http://localhost:8000' for dev
-let state = {
-  sidebarOpen:    true,
-  trayOpen:       false,
-  selectedModel:  'mistral',
-  selectedMode:   'docs_only',
-  availableModels: {},
-  availableModes:  {},
-  messages:       [],   // {id, role, text, sources, interactionId, modelUsed, mode, fromCache, elapsed}
-  pendingFeedback: {},  // interactionId → {rating, commentOpen}
-  submittedFeedback: new Set(),
-  systemReady:    false,
-  isQuerying:     false,
-};
+  <script>
+    // ── State ─────────────────────────────────────────────────────────────────────
+    const API = '';  // same-origin; change to 'http://localhost:8000' for dev
+    let state = {
+      sidebarOpen: true,
+      trayOpen: false,
+      selectedModel: 'mistral',
+      selectedMode: 'docs_only',
+      availableModels: {},
+      availableModes: {},
+      messages: [],   // {id, role, text, sources, interactionId, modelUsed, mode, fromCache, elapsed}
+      pendingFeedback: {},  // interactionId → {rating, commentOpen}
+      submittedFeedback: new Set(),
+      systemReady: false,
+      isQuerying: false,
+    };
 
-// ── Init ──────────────────────────────────────────────────────────────────────
-async function init() {
-  setInitStatus('Carregando modelos disponíveis...');
-  try {
-    const [modelsRes, statusRes] = await Promise.all([
-      apiFetch('/api/models'),
-      apiFetch('/api/status'),
-    ]);
+    // ── Init ──────────────────────────────────────────────────────────────────────
+    async function init() {
+      setInitStatus('Carregando modelos disponíveis...');
+      try {
+        const [modelsRes, statusRes] = await Promise.all([
+          apiFetch('/api/models'),
+          apiFetch('/api/status'),
+        ]);
 
-    state.availableModels = modelsRes.models || {};
-    state.availableModes  = modelsRes.modes  || {};
-    state.selectedModel   = modelsRes.default_model || 'mistral';
-    state.selectedMode    = modelsRes.default_mode  || 'docs_only';
+        state.availableModels = modelsRes.models || {};
+        state.availableModes = modelsRes.modes || {};
+        state.selectedModel = modelsRes.default_model || 'mistral';
+        state.selectedMode = modelsRes.default_mode || 'docs_only';
 
-    renderModelGrid();
-    renderModeGrid();
-    updateToggleLabel();
+        renderModelGrid();
+        renderModeGrid();
+        updateToggleLabel();
 
-    // Atualiza estado com o que o servidor já carregou via lifespan
-    state.systemReady   = statusRes.system_ready   || false;
-    state.selectedModel = statusRes.model          || state.selectedModel;
-    state.selectedMode  = statusRes.knowledge_mode || state.selectedMode;
-    updateStatusUI(statusRes);
+        // Atualiza estado com o que o servidor já carregou via lifespan
+        state.systemReady = statusRes.system_ready || false;
+        state.selectedModel = statusRes.model || state.selectedModel;
+        state.selectedMode = statusRes.knowledge_mode || state.selectedMode;
+        updateStatusUI(statusRes);
 
-    if (!statusRes.initialized) {
-      // lifespan falhou — tenta inicializar manualmente
-      setInitStatus('Inicializando sistema...');
-      await initRAG();
-    } else {
-      setInitStatus('Sistema carregado!');
+        if (!statusRes.initialized) {
+          // lifespan falhou — tenta inicializar manualmente
+          setInitStatus('Inicializando sistema...');
+          await initRAG();
+        } else {
+          setInitStatus('Sistema carregado!');
+        }
+
+        await refreshDocList();
+        await refreshLearningStatus();
+
+        document.getElementById('init-overlay').classList.add('hidden');
+      } catch (e) {
+        setInitStatus('Erro ao conectar: ' + e.message);
+      }
     }
 
-    await refreshDocList();
-    await refreshLearningStatus();
+    async function initRAG() {
+      try {
+        const res = await apiFetch('/api/init', 'POST', {
+          model_name: state.selectedModel,
+          knowledge_mode: state.selectedMode,
+        });
+        updateStatusUI(res.status);
+        state.systemReady = res.status?.system_ready || false;
+        state.selectedModel = res.status?.model || state.selectedModel;
+        state.selectedMode = res.status?.knowledge_mode || state.selectedMode;
+      } catch (e) {
+        updateStatusUI(null, e.message);
+      }
+    }
 
-    document.getElementById('init-overlay').classList.add('hidden');
-  } catch (e) {
-    setInitStatus('Erro ao conectar: ' + e.message);
-  }
-}
+    function setInitStatus(msg) {
+      document.getElementById('init-status').textContent = msg;
+    }
 
-async function initRAG() {
-  try {
-    const res = await apiFetch('/api/init', 'POST', {
-      model_name:     state.selectedModel,
-      knowledge_mode: state.selectedMode,
-    });
-    updateStatusUI(res.status);
-    state.systemReady   = res.status?.system_ready   || false;
-    state.selectedModel = res.status?.model          || state.selectedModel;
-    state.selectedMode  = res.status?.knowledge_mode || state.selectedMode;
-  } catch (e) {
-    updateStatusUI(null, e.message);
-  }
-}
+    // ── API helper ─────────────────────────────────────────────────────────────────
+    async function apiFetch(path, method = 'GET', body = null) {
+      const opts = {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+      };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(API + path, opts);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || res.statusText);
+      }
+      return res.json();
+    }
 
-function setInitStatus(msg) {
-  document.getElementById('init-status').textContent = msg;
-}
+    // ── Status ─────────────────────────────────────────────────────────────────────
+    function updateStatusUI(status, errMsg = null) {
+      const dot = document.getElementById('status-dot');
+      const label = document.getElementById('status-label');
+      if (errMsg) {
+        dot.className = 'status-dot error';
+        label.textContent = 'Erro de conexão';
+        return;
+      }
+      if (!status) return;
+      if (status.system_ready) {
+        dot.className = 'status-dot ready';
+        label.textContent = 'Sistema pronto';
+      } else if (status.initialized || status.success) {
+        dot.className = 'status-dot warn';
+        label.textContent = 'Sem índice';
+      } else {
+        dot.className = 'status-dot error';
+        label.textContent = 'Não iniciado';
+      }
+      // Update toolbar pills
+      const modelInfo = state.availableModels[status.model] || {};
+      document.getElementById('active-model-label').textContent =
+        (modelInfo.icon || '') + ' ' + (modelInfo.label || status.model || '—');
+      const modeInfo = state.availableModes[status.knowledge_mode] || {};
+      document.getElementById('active-mode-label').textContent =
+        (modeInfo.icon || '') + ' ' + (modeInfo.label || status.knowledge_mode || '—');
+    }
 
-// ── API helper ─────────────────────────────────────────────────────────────────
-async function apiFetch(path, method='GET', body=null) {
-  const opts = {
-    method,
-    headers: body ? {'Content-Type': 'application/json'} : {},
-  };
-  if (body) opts.body = JSON.stringify(body);
-  const res = await fetch(API + path, opts);
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({detail: res.statusText}));
-    throw new Error(err.detail || res.statusText);
-  }
-  return res.json();
-}
+    // ── Sidebar ────────────────────────────────────────────────────────────────────
+    function toggleSidebar() {
+      state.sidebarOpen = !state.sidebarOpen;
+      document.getElementById('sidebar').classList.toggle('collapsed', !state.sidebarOpen);
+    }
 
-// ── Status ─────────────────────────────────────────────────────────────────────
-function updateStatusUI(status, errMsg=null) {
-  const dot   = document.getElementById('status-dot');
-  const label = document.getElementById('status-label');
-  if (errMsg) {
-    dot.className   = 'status-dot error';
-    label.textContent = 'Erro de conexão';
-    return;
-  }
-  if (!status) return;
-  if (status.system_ready) {
-    dot.className   = 'status-dot ready';
-    label.textContent = 'Sistema pronto';
-  } else if (status.initialized || status.success) {
-    dot.className   = 'status-dot warn';
-    label.textContent = 'Sem índice';
-  } else {
-    dot.className   = 'status-dot error';
-    label.textContent = 'Não iniciado';
-  }
-  // Update toolbar pills
-  const modelInfo = state.availableModels[status.model] || {};
-  document.getElementById('active-model-label').textContent =
-    (modelInfo.icon || '') + ' ' + (modelInfo.label || status.model || '—');
-  const modeInfo = state.availableModes[status.knowledge_mode] || {};
-  document.getElementById('active-mode-label').textContent =
-    (modeInfo.icon || '') + ' ' + (modeInfo.label || status.knowledge_mode || '—');
-}
+    // ── Options Tray ───────────────────────────────────────────────────────────────
+    function toggleTray() {
+      state.trayOpen = !state.trayOpen;
+      const tray = document.getElementById('options-tray');
+      const btn = document.getElementById('options-toggle-btn');
+      const inputBox = document.getElementById('input-box');
+      tray.classList.toggle('open', state.trayOpen);
+      btn.classList.toggle('open', state.trayOpen);
+      btn.classList.toggle('active', state.trayOpen);
+      inputBox.classList.toggle('with-tray', state.trayOpen);
+    }
+    function closeTray() {
+      state.trayOpen = false;
+      document.getElementById('options-tray').classList.remove('open');
+      document.getElementById('options-toggle-btn').classList.remove('open', 'active');
+      document.getElementById('input-box').classList.remove('with-tray');
+    }
 
-// ── Sidebar ────────────────────────────────────────────────────────────────────
-function toggleSidebar() {
-  state.sidebarOpen = !state.sidebarOpen;
-  document.getElementById('sidebar').classList.toggle('collapsed', !state.sidebarOpen);
-}
-
-// ── Options Tray ───────────────────────────────────────────────────────────────
-function toggleTray() {
-  state.trayOpen = !state.trayOpen;
-  const tray    = document.getElementById('options-tray');
-  const btn     = document.getElementById('options-toggle-btn');
-  const inputBox = document.getElementById('input-box');
-  tray.classList.toggle('open', state.trayOpen);
-  btn.classList.toggle('open', state.trayOpen);
-  btn.classList.toggle('active', state.trayOpen);
-  inputBox.classList.toggle('with-tray', state.trayOpen);
-}
-function closeTray() {
-  state.trayOpen = false;
-  document.getElementById('options-tray').classList.remove('open');
-  document.getElementById('options-toggle-btn').classList.remove('open','active');
-  document.getElementById('input-box').classList.remove('with-tray');
-}
-
-function renderModelGrid() {
-  const grid = document.getElementById('model-grid');
-  grid.innerHTML = '';
-  for (const [key, info] of Object.entries(state.availableModels)) {
-    const card = document.createElement('div');
-    card.className = 'model-card' + (key === state.selectedModel ? ' selected' : '');
-    card.dataset.key = key;
-    card.innerHTML = `
+    function renderModelGrid() {
+      const grid = document.getElementById('model-grid');
+      grid.innerHTML = '';
+      for (const [key, info] of Object.entries(state.availableModels)) {
+        const card = document.createElement('div');
+        card.className = 'model-card' + (key === state.selectedModel ? ' selected' : '');
+        card.dataset.key = key;
+        card.innerHTML = `
       <div class="card-top">
         <span class="card-icon">${info.icon || '🤖'}</span>
         <span class="card-name">${info.label}</span>
       </div>
       <span class="card-desc">${info.description}</span>`;
-    card.addEventListener('click', () => selectModel(key));
-    grid.appendChild(card);
-  }
-}
+        card.addEventListener('click', () => selectModel(key));
+        grid.appendChild(card);
+      }
+    }
 
-function renderModeGrid() {
-  const grid = document.getElementById('mode-grid');
-  grid.innerHTML = '';
-  for (const [key, info] of Object.entries(state.availableModes)) {
-    const card = document.createElement('div');
-    card.className = 'mode-card' + (key === state.selectedMode ? ' selected' : '');
-    card.dataset.key = key;
-    card.innerHTML = `
+    function renderModeGrid() {
+      const grid = document.getElementById('mode-grid');
+      grid.innerHTML = '';
+      for (const [key, info] of Object.entries(state.availableModes)) {
+        const card = document.createElement('div');
+        card.className = 'mode-card' + (key === state.selectedMode ? ' selected' : '');
+        card.dataset.key = key;
+        card.innerHTML = `
       <span class="mode-icon">${info.icon || '💡'}</span>
       <div class="mode-text">
         <div class="mode-name">${info.label}</div>
         <div class="mode-desc">${info.description}</div>
       </div>`;
-    card.addEventListener('click', () => selectMode(key));
-    grid.appendChild(card);
-  }
-}
-
-function selectModel(key) {
-  state.selectedModel = key;
-  document.querySelectorAll('.model-card').forEach(c => c.classList.toggle('selected', c.dataset.key === key));
-  updateToggleLabel();
-}
-
-function selectMode(key) {
-  state.selectedMode = key;
-  document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('selected', c.dataset.key === key));
-  updateToggleLabel();
-}
-
-function updateToggleLabel() {
-  const mInfo   = state.availableModels[state.selectedModel] || {};
-  const modInfo = state.availableModes[state.selectedMode]   || {};
-  document.getElementById('toggle-label').textContent =
-    (mInfo.icon || '⚡') + ' ' + (mInfo.label || state.selectedModel) +
-    '  ·  ' + (modInfo.icon || '') + ' ' + (modInfo.label || state.selectedMode);
-  // Toolbar pills
-  document.getElementById('active-model-label').textContent = (mInfo.icon||'') + ' ' + (mInfo.label||state.selectedModel);
-  document.getElementById('active-mode-label').textContent  = (modInfo.icon||'') + ' ' + (modInfo.label||state.selectedMode);
-}
-
-// ── Chat ───────────────────────────────────────────────────────────────────────
-function useChip(el) {
-  const inp = document.getElementById('question-input');
-  inp.value = el.textContent;
-  inp.focus();
-  autoResize(inp);
-}
-
-async function sendQuestion() {
-  const inp = document.getElementById('question-input');
-  const q   = inp.value.trim();
-  if (!q || state.isQuerying) return;
-
-  if (!state.systemReady) {
-    toast('Sistema não está pronto. Construa a base de conhecimento primeiro.', 'error');
-    return;
-  }
-
-  closeTray();
-  inp.value = '';
-  autoResize(inp);
-  hideEmpty();
-
-  // User message
-  appendMessage({ role: 'user', text: q });
-
-  // Typing indicator
-  const typingId = appendTyping();
-  state.isQuerying = true;
-  setSendDisabled(true);
-
-  try {
-    // Streaming: o texto aparece na bolha de "digitando" conforme é gerado
-    let partial = '';
-    const bubble = document.querySelector(`#${typingId} .msg-bubble`);
-    const res = await streamQuery({
-      question:       q,
-      model_name:     state.selectedModel,
-      knowledge_mode: state.selectedMode,
-      use_cache:      true,
-    }, token => {
-      partial += token;
-      if (bubble) bubble.innerHTML = formatText(partial);
-      scrollToBottom();
-    });
-
-    removeTyping(typingId);
-
-    const msg = {
-      id:            Date.now(),
-      role:          'ai',
-      text:          res.answer,
-      sources:       res.sources || [],
-      interactionId: res.interaction_id,
-      modelUsed:     res.model_used,
-      mode:          res.knowledge_mode,
-      fromCache:     res.from_cache,
-      elapsed:       res.elapsed_sec || res.response_time,
-    };
-    appendMessage(msg);
-
-    if (res.from_cache) {
-      document.getElementById('cache-hint').textContent = '⚡ Resposta do cache';
-      setTimeout(() => { document.getElementById('cache-hint').textContent = ''; }, 3000);
+        card.addEventListener('click', () => selectMode(key));
+        grid.appendChild(card);
+      }
     }
 
-  } catch (e) {
-    removeTyping(typingId);
-    appendMessage({ role: 'ai', text: '❌ Erro: ' + e.message, sources: [] });
-    toast(e.message, 'error');
-  } finally {
-    state.isQuerying = false;
-    setSendDisabled(false);
-  }
-}
-
-// Lê /api/query/stream (NDJSON: um evento JSON por linha).
-// Chama onToken(texto) a cada pedaço e devolve o evento final ("done").
-async function streamQuery(body, onToken) {
-  const res = await fetch(API + '/api/query/stream', {
-    method:  'POST',
-    headers: {'Content-Type': 'application/json'},
-    body:    JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({detail: res.statusText}));
-    throw new Error(err.detail || res.statusText);
-  }
-
-  const reader  = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let final  = null;
-
-  while (true) {
-    const {value, done} = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, {stream: true});
-
-    let nl;
-    while ((nl = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (!line) continue;
-      const ev = JSON.parse(line);
-      if (ev.type === 'token')      onToken(ev.text);
-      else if (ev.type === 'done')  final = ev;
-      else if (ev.type === 'error') throw new Error(ev.detail);
+    function selectModel(key) {
+      state.selectedModel = key;
+      document.querySelectorAll('.model-card').forEach(c => c.classList.toggle('selected', c.dataset.key === key));
+      updateToggleLabel();
     }
-  }
-  if (!final) throw new Error('A resposta foi interrompida.');
-  return final;
-}
 
-function hideEmpty() {
-  const es = document.getElementById('empty-state');
-  if (es) es.style.display = 'none';
-}
+    function selectMode(key) {
+      state.selectedMode = key;
+      document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('selected', c.dataset.key === key));
+      updateToggleLabel();
+    }
 
-function appendMessage(msg) {
-  const area = document.getElementById('messages');
-  const time  = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'});
+    function updateToggleLabel() {
+      const mInfo = state.availableModels[state.selectedModel] || {};
+      const modInfo = state.availableModes[state.selectedMode] || {};
+      document.getElementById('toggle-label').textContent =
+        (mInfo.icon || '⚡') + ' ' + (mInfo.label || state.selectedModel) +
+        '  ·  ' + (modInfo.icon || '') + ' ' + (modInfo.label || state.selectedMode);
+      // Toolbar pills
+      document.getElementById('active-model-label').textContent = (mInfo.icon || '') + ' ' + (mInfo.label || state.selectedModel);
+      document.getElementById('active-mode-label').textContent = (modInfo.icon || '') + ' ' + (modInfo.label || state.selectedMode);
+    }
 
-  const row = document.createElement('div');
-  row.className = 'msg-row ' + msg.role;
-  row.id = 'msg-' + (msg.id || Date.now());
+    // ── Chat ───────────────────────────────────────────────────────────────────────
+    function useChip(el) {
+      const inp = document.getElementById('question-input');
+      inp.value = el.textContent;
+      inp.focus();
+      autoResize(inp);
+    }
 
-  const isAI = msg.role === 'ai';
-  const avatarLabel = isAI ? '📚' : '👤';
+    async function sendQuestion() {
+      const inp = document.getElementById('question-input');
+      const q = inp.value.trim();
+      if (!q || state.isQuerying) return;
 
-  // Tags
-  let tagsHtml = '';
-  if (isAI && msg.modelUsed && msg.modelUsed !== 'cache') {
-    const mInfo   = state.availableModels[msg.modelUsed] || {};
-    const modInfo = state.availableModes[msg.mode]       || {};
-    tagsHtml = `<div class="msg-tags">
-      <span class="msg-tag">${mInfo.icon||'⚡'} ${mInfo.label||msg.modelUsed}</span>
-      <span class="msg-tag">${modInfo.icon||''} ${modInfo.label||msg.mode||''}</span>
+      if (!state.systemReady) {
+        toast('Sistema não está pronto. Construa a base de conhecimento primeiro.', 'error');
+        return;
+      }
+
+      closeTray();
+      inp.value = '';
+      autoResize(inp);
+      hideEmpty();
+
+      // User message
+      appendMessage({ role: 'user', text: q });
+
+      // Typing indicator
+      const typingId = appendTyping();
+      state.isQuerying = true;
+      setSendDisabled(true);
+
+      try {
+        // Streaming: o texto aparece na bolha de "digitando" conforme é gerado
+        let partial = '';
+        const bubble = document.querySelector(`#${typingId} .msg-bubble`);
+        const res = await streamQuery({
+          question: q,
+          model_name: state.selectedModel,
+          knowledge_mode: state.selectedMode,
+          use_cache: true,
+        }, token => {
+          partial += token;
+          if (bubble) bubble.innerHTML = formatText(partial);
+          scrollToBottom();
+        });
+
+        removeTyping(typingId);
+
+        const msg = {
+          id: Date.now(),
+          role: 'ai',
+          text: res.answer,
+          sources: res.sources || [],
+          interactionId: res.interaction_id,
+          modelUsed: res.model_used,
+          mode: res.knowledge_mode,
+          fromCache: res.from_cache,
+          elapsed: res.elapsed_sec || res.response_time,
+        };
+        appendMessage(msg);
+
+        if (res.from_cache) {
+          document.getElementById('cache-hint').textContent = '⚡ Resposta do cache';
+          setTimeout(() => { document.getElementById('cache-hint').textContent = ''; }, 3000);
+        }
+
+      } catch (e) {
+        removeTyping(typingId);
+        appendMessage({ role: 'ai', text: '❌ Erro: ' + e.message, sources: [] });
+        toast(e.message, 'error');
+      } finally {
+        state.isQuerying = false;
+        setSendDisabled(false);
+      }
+    }
+
+    // Lê /api/query/stream (NDJSON: um evento JSON por linha).
+    // Chama onToken(texto) a cada pedaço e devolve o evento final ("done").
+    async function streamQuery(body, onToken) {
+      const res = await fetch(API + '/api/query/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || res.statusText);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let final = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let nl;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === 'token') onToken(ev.text);
+          else if (ev.type === 'done') final = ev;
+          else if (ev.type === 'error') throw new Error(ev.detail);
+        }
+      }
+      if (!final) throw new Error('A resposta foi interrompida.');
+      return final;
+    }
+
+    function hideEmpty() {
+      const es = document.getElementById('empty-state');
+      if (es) es.style.display = 'none';
+    }
+
+    function appendMessage(msg) {
+      const area = document.getElementById('messages');
+      const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      const row = document.createElement('div');
+      row.className = 'msg-row ' + msg.role;
+      row.id = 'msg-' + (msg.id || Date.now());
+
+      const isAI = msg.role === 'ai';
+      const avatarLabel = isAI ? '📚' : '👤';
+
+      // Tags
+      let tagsHtml = '';
+      if (isAI && msg.modelUsed && msg.modelUsed !== 'cache') {
+        const mInfo = state.availableModels[msg.modelUsed] || {};
+        const modInfo = state.availableModes[msg.mode] || {};
+        tagsHtml = `<div class="msg-tags">
+      <span class="msg-tag">${mInfo.icon || '⚡'} ${mInfo.label || msg.modelUsed}</span>
+      <span class="msg-tag">${modInfo.icon || ''} ${modInfo.label || msg.mode || ''}</span>
       ${msg.elapsed ? `<span class="msg-tag">⏱ ${msg.elapsed}s</span>` : ''}
     </div>`;
-  }
-  if (isAI && msg.fromCache) {
-    tagsHtml = `<div class="msg-tags"><span class="msg-tag cache">⚡ Cache</span></div>`;
-  }
+      }
+      if (isAI && msg.fromCache) {
+        tagsHtml = `<div class="msg-tags"><span class="msg-tag cache">⚡ Cache</span></div>`;
+      }
 
-  // Sources
-  let sourcesHtml = '';
-  if (isAI && msg.sources && msg.sources.length) {
-    const sid = 'src-' + row.id;
-    sourcesHtml = `
+      // Sources
+      let sourcesHtml = '';
+      if (isAI && msg.sources && msg.sources.length) {
+        const sid = 'src-' + row.id;
+        sourcesHtml = `
       <div class="sources-row">
         <button class="sources-toggle" id="stgl-${sid}" onclick="toggleSources('${sid}')">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
@@ -1373,17 +2268,17 @@ function appendMessage(msg) {
           ${msg.sources.map(s => `
             <div class="source-item">
               <span class="src-name">📎 ${escHtml(s.source || 'Desconhecido')}</span>
-              <span class="src-excerpt">${escHtml((s.content||'').substring(0,200))}${(s.content||'').length>200?'…':''}</span>
+              <span class="src-excerpt">${escHtml((s.content || '').substring(0, 200))}${(s.content || '').length > 200 ? '…' : ''}</span>
             </div>`).join('<hr style="border:none;border-top:1px solid var(--border);margin:4px 0">')}
         </div>
       </div>`;
-  }
+      }
 
-  // Feedback
-  let feedbackHtml = '';
-  if (isAI && msg.interactionId) {
-    const iid = msg.interactionId;
-    feedbackHtml = `
+      // Feedback
+      let feedbackHtml = '';
+      if (isAI && msg.interactionId) {
+        const iid = msg.interactionId;
+        feedbackHtml = `
       <div class="feedback-row" id="fb-row-${iid}">
         <button class="fb-btn good" id="fb-good-${iid}" onclick="rateFeedback(${iid}, true)">👍</button>
         <button class="fb-btn bad"  id="fb-bad-${iid}"  onclick="rateFeedback(${iid}, false)">👎</button>
@@ -1393,9 +2288,9 @@ function appendMessage(msg) {
         <textarea class="fb-comment-input" id="fb-txt-${iid}" placeholder="O que poderia melhorar?" rows="2"></textarea>
         <button class="fb-send-btn" onclick="submitFeedback(${iid})">Enviar</button>
       </div>`;
-  }
+      }
 
-  row.innerHTML = `
+      row.innerHTML = `
     <div class="msg-avatar ${msg.role}">${avatarLabel}</div>
     <div class="msg-body">
       <div class="msg-meta">
@@ -1408,422 +2303,447 @@ function appendMessage(msg) {
       ${feedbackHtml}
     </div>`;
 
-  area.appendChild(row);
-  scrollToBottom();
-}
+      area.appendChild(row);
+      scrollToBottom();
+    }
 
-function appendTyping() {
-  const area = document.getElementById('messages');
-  const id   = 'typing-' + Date.now();
-  const row  = document.createElement('div');
-  row.className = 'msg-row ai';
-  row.id = id;
-  row.innerHTML = `
+    function appendTyping() {
+      const area = document.getElementById('messages');
+      const id = 'typing-' + Date.now();
+      const row = document.createElement('div');
+      row.className = 'msg-row ai';
+      row.id = id;
+      row.innerHTML = `
     <div class="msg-avatar ai">📚</div>
     <div class="msg-body">
       <div class="msg-meta"><span class="msg-name">RAG System</span></div>
       <div class="msg-bubble ai"><div class="typing-dots"><span></span><span></span><span></span></div></div>
     </div>`;
-  area.appendChild(row);
-  scrollToBottom();
-  return id;
-}
-function removeTyping(id) {
-  const el = document.getElementById(id);
-  if (el) el.remove();
-}
-function scrollToBottom() {
-  const a = document.getElementById('chat-area');
-  a.scrollTop = a.scrollHeight;
-}
-function setSendDisabled(v) {
-  document.getElementById('send-btn').disabled = v;
-}
+      area.appendChild(row);
+      scrollToBottom();
+      return id;
+    }
+    function removeTyping(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+    function scrollToBottom() {
+      const a = document.getElementById('chat-area');
+      a.scrollTop = a.scrollHeight;
+    }
+    function setSendDisabled(v) {
+      document.getElementById('send-btn').disabled = v;
+    }
 
-function toggleSources(sid) {
-  const list = document.getElementById(sid);
-  const btn  = document.getElementById('stgl-' + sid);
-  list.classList.toggle('open');
-  btn.classList.toggle('open');
-}
+    function toggleSources(sid) {
+      const list = document.getElementById(sid);
+      const btn = document.getElementById('stgl-' + sid);
+      list.classList.toggle('open');
+      btn.classList.toggle('open');
+    }
 
-// ── Feedback ───────────────────────────────────────────────────────────────────
-function rateFeedback(iid, helpful) {
-  if (state.submittedFeedback.has(iid)) return;
-  const prev = state.pendingFeedback[iid]?.rating;
-  // Toggle off
-  if (prev === helpful) {
-    delete state.pendingFeedback[iid];
-    document.getElementById('fb-good-' + iid)?.classList.remove('selected');
-    document.getElementById('fb-bad-'  + iid)?.classList.remove('selected');
-    return;
-  }
-  if (!state.pendingFeedback[iid]) state.pendingFeedback[iid] = {};
-  state.pendingFeedback[iid].rating = helpful;
-  document.getElementById('fb-good-' + iid)?.classList.toggle('selected', helpful === true);
-  document.getElementById('fb-bad-'  + iid)?.classList.toggle('selected', helpful === false);
-}
+    // ── Feedback ───────────────────────────────────────────────────────────────────
+    function rateFeedback(iid, helpful) {
+      if (state.submittedFeedback.has(iid)) return;
+      const prev = state.pendingFeedback[iid]?.rating;
+      // Toggle off
+      if (prev === helpful) {
+        delete state.pendingFeedback[iid];
+        document.getElementById('fb-good-' + iid)?.classList.remove('selected');
+        document.getElementById('fb-bad-' + iid)?.classList.remove('selected');
+        return;
+      }
+      if (!state.pendingFeedback[iid]) state.pendingFeedback[iid] = {};
+      state.pendingFeedback[iid].rating = helpful;
+      document.getElementById('fb-good-' + iid)?.classList.toggle('selected', helpful === true);
+      document.getElementById('fb-bad-' + iid)?.classList.toggle('selected', helpful === false);
+    }
 
-function toggleFbComment(iid) {
-  if (state.submittedFeedback.has(iid)) return;
-  const wrap = document.getElementById('fb-cmt-' + iid);
-  wrap.classList.toggle('open');
-  if (wrap.classList.contains('open')) {
-    document.getElementById('fb-txt-' + iid)?.focus();
-  }
-}
+    function toggleFbComment(iid) {
+      if (state.submittedFeedback.has(iid)) return;
+      const wrap = document.getElementById('fb-cmt-' + iid);
+      wrap.classList.toggle('open');
+      if (wrap.classList.contains('open')) {
+        document.getElementById('fb-txt-' + iid)?.focus();
+      }
+    }
 
-async function submitFeedback(iid) {
-  if (state.submittedFeedback.has(iid)) return;
-  const pending = state.pendingFeedback[iid] || {};
-  const comment = (document.getElementById('fb-txt-' + iid)?.value || '').trim();
-  if (pending.rating === undefined && !comment) {
-    toast('Selecione 👍 👎 ou escreva um comentário.', 'error');
-    return;
-  }
-  try {
-    await apiFetch('/api/feedback', 'POST', {
-      interaction_id: iid,
-      is_helpful:     pending.rating ?? null,
-      comment:        comment || null,
-    });
-    state.submittedFeedback.add(iid);
-    const row = document.getElementById('fb-row-' + iid);
-    const cmt = document.getElementById('fb-cmt-' + iid);
-    if (row) row.innerHTML = '<span class="fb-sent">✓ Obrigado pelo feedback!</span>';
-    if (cmt) cmt.remove();
-    toast('Feedback enviado!', 'success');
-    refreshLearningStatus();
-  } catch (e) {
-    toast('Erro ao enviar feedback: ' + e.message, 'error');
-  }
-}
+    async function submitFeedback(iid) {
+      if (state.submittedFeedback.has(iid)) return;
+      const pending = state.pendingFeedback[iid] || {};
+      const comment = (document.getElementById('fb-txt-' + iid)?.value || '').trim();
+      if (pending.rating === undefined && !comment) {
+        toast('Selecione 👍 👎 ou escreva um comentário.', 'error');
+        return;
+      }
+      try {
+        await apiFetch('/api/feedback', 'POST', {
+          interaction_id: iid,
+          is_helpful: pending.rating ?? null,
+          comment: comment || null,
+        });
+        state.submittedFeedback.add(iid);
+        const row = document.getElementById('fb-row-' + iid);
+        const cmt = document.getElementById('fb-cmt-' + iid);
+        if (row) row.innerHTML = '<span class="fb-sent">✓ Obrigado pelo feedback!</span>';
+        if (cmt) cmt.remove();
+        toast('Feedback enviado!', 'success');
+        refreshLearningStatus();
+      } catch (e) {
+        toast('Erro ao enviar feedback: ' + e.message, 'error');
+      }
+    }
 
-// ── Build ──────────────────────────────────────────────────────────────────────
-async function buildKnowledgeBase() {
-  const btn = document.getElementById('sb-build');
-  btn.querySelector('.btn-icon').textContent = '⏳';
-  btn.disabled = true;
-  toast('Construindo base de conhecimento...', 'success');
-  try {
-    await apiFetch('/api/build', 'POST');
-    toast('✅ Base construída com sucesso!', 'success');
-    const status = await apiFetch('/api/status');
-    state.systemReady = status.system_ready;
-    updateStatusUI(status);
-  } catch (e) {
-    toast('Erro: ' + e.message, 'error');
-  } finally {
-    btn.querySelector('.btn-icon').textContent = '🔨';
-    btn.disabled = false;
-  }
-}
+    // ── Build ──────────────────────────────────────────────────────────────────────
+    async function buildKnowledgeBase() {
+      const btn = document.getElementById('sb-build');
+      btn.querySelector('.btn-icon').textContent = '⏳';
+      btn.disabled = true;
+      toast('Construindo base de conhecimento...', 'success');
+      try {
+        await apiFetch('/api/build', 'POST');
+        toast('✅ Base construída com sucesso!', 'success');
+        const status = await apiFetch('/api/status');
+        state.systemReady = status.system_ready;
+        updateStatusUI(status);
+      } catch (e) {
+        toast('Erro: ' + e.message, 'error');
+      } finally {
+        btn.querySelector('.btn-icon').textContent = '🔨';
+        btn.disabled = false;
+      }
+    }
 
-// ── Documents ──────────────────────────────────────────────────────────────────
-async function refreshDocList() {
-  try {
-    const res = await apiFetch('/api/documents');
-    const list  = document.getElementById('doc-list');
-    const badge = document.getElementById('doc-count-badge');
-    badge.textContent = res.count;
-    badge.style.display = res.count > 0 ? '' : 'none';
-    const docs = (res.documents || []).map(d => typeof d === 'string' ? {name: d} : d);
-    list.innerHTML = docs.map(d => `
+    // ── Documents ──────────────────────────────────────────────────────────────────
+    async function refreshDocList() {
+      try {
+        const res = await apiFetch('/api/documents');
+        const list = document.getElementById('doc-list');
+        const badge = document.getElementById('doc-count-badge');
+        badge.textContent = res.count;
+        badge.style.display = res.count > 0 ? '' : 'none';
+        const docs = (res.documents || []).map(d => typeof d === 'string' ? { name: d } : d);
+        list.innerHTML = docs.map(d => `
       <div class="file-item">
         <span class="fi-icon">${docIcon(d.name)}</span>
         <span class="fi-name">${escHtml(d.name)}</span>
+        <button class="fb-btn" style="margin-left:auto;font-size:11px;color:var(--text-dim)"
+                onclick="deleteDocument('${escHtml(d.name).replace(/'/g, "\\'")}')" title="Remover documento">🗑</button>
       </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim);padding:4px">Nenhum documento</div>';
-  } catch {}
-}
-function docIcon(name) {
-  const ext = name.split('.').pop().toLowerCase();
-  return {pdf:'📕', txt:'📝', md:'📋', docx:'📘'}[ext] || '📄';
-}
+      } catch { }
+    }
+    function docIcon(name) {
+      const ext = name.split('.').pop().toLowerCase();
+      return { pdf: '📕', txt: '📝', md: '📋', docx: '📘' }[ext] || '📄';
+    }
 
-let stagedFiles = [];
-function handleFileSelect(e) {
-  stagedFiles = [...stagedFiles, ...e.target.files];
-  renderStaged();
-  document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
-}
-function renderStaged() {
-  const c = document.getElementById('staged-files');
-  c.innerHTML = stagedFiles.map((f, i) => `
+    async function deleteDocument(name) {
+      if (!confirm(`Remover "${name}" da base de conhecimento?`)) return;
+      try {
+        const r = await apiFetch(`/api/documents/${encodeURIComponent(name)}`, 'DELETE');
+        toast(`🗑 "${name}" removido.`, 'success');
+        refreshDocList();
+        if (r.rebuild_started) startRebuildPolling();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    let stagedFiles = [];
+    function handleFileSelect(e) {
+      stagedFiles = [...stagedFiles, ...e.target.files];
+      renderStaged();
+      document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
+    }
+    function renderStaged() {
+      const c = document.getElementById('staged-files');
+      c.innerHTML = stagedFiles.map((f, i) => `
     <div class="file-item">
       <span class="fi-icon">${docIcon(f.name)}</span>
       <span class="fi-name">${escHtml(f.name)}</span>
       <button class="fi-rm" onclick="removeStaged(${i})">✕</button>
     </div>`).join('');
-}
-function removeStaged(i) {
-  stagedFiles.splice(i, 1);
-  renderStaged();
-  document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
-}
-
-async function uploadFiles() {
-  if (!stagedFiles.length) return;
-  const btn = document.getElementById('upload-btn');
-  btn.disabled = true; btn.textContent = 'Enviando...';
-  const fd = new FormData();
-  stagedFiles.forEach(f => fd.append('files', f));
-  try {
-    const res = await fetch(API + '/api/upload', { method: 'POST', body: fd });
-    const data = await res.json();
-    toast(`✅ ${data.total} arquivo(s) enviado(s)!`, 'success');
-    stagedFiles = [];
-    renderStaged();
-    refreshDocList();
-    if (data.rebuild_started) startRebuildPolling();
-  } catch (e) {
-    toast('Erro no upload: ' + e.message, 'error');
-  } finally {
-    btn.disabled = false; btn.textContent = '⬆ Enviar arquivos';
-  }
-}
-
-// Drag & drop
-const dz = document.getElementById('drop-zone');
-dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('dragging'); });
-dz.addEventListener('dragleave', () => dz.classList.remove('dragging'));
-dz.addEventListener('drop', e => {
-  e.preventDefault(); dz.classList.remove('dragging');
-  stagedFiles = [...stagedFiles, ...e.dataTransfer.files];
-  renderStaged();
-  document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
-});
-
-// ── Stats ──────────────────────────────────────────────────────────────────────
-async function refreshStats() {
-  try {
-    const d = await apiFetch('/api/stats');
-    document.getElementById('st-total').textContent    = d.total_interactions ?? '—';
-    document.getElementById('st-helpful').textContent  = (d.helpful_rate != null ? d.helpful_rate.toFixed(0) + '%' : '—');
-    document.getElementById('st-thumbsup').textContent = d.helpful_count ?? '—';
-    document.getElementById('st-thumbsdn').textContent = d.not_helpful_count ?? '—';
-    document.getElementById('st-cached').textContent   = d.cache?.cached_responses ?? d.cached_responses ?? '—';
-    document.getElementById('st-hitrate').textContent  = (d.cache?.hit_rate != null ? d.cache.hit_rate.toFixed(0) + '%' : (d.hit_rate != null ? d.hit_rate.toFixed(0) + '%' : '—'));
-  } catch {}
-}
-
-async function clearCache() {
-  try {
-    await apiFetch('/api/cache/clear', 'POST');
-    toast('Cache limpo!', 'success');
-    refreshStats();
-  } catch (e) { toast(e.message, 'error'); }
-}
-
-// ── Learning ───────────────────────────────────────────────────────────────────
-async function refreshLearningStatus() {
-  try {
-    const d = await apiFetch('/api/learning/status');
-    document.getElementById('lrn-rules').textContent    = d.rules_count   ?? '—';
-    document.getElementById('lrn-examples').textContent = d.examples_count ?? '—';
-    document.getElementById('lrn-pending').textContent  = d.pending_feedback ?? '—';
-    const badge = document.getElementById('learn-badge');
-    badge.style.display = (d.pending_feedback > 0) ? '' : 'none';
-  } catch {}
-}
-
-async function runLearning() {
-  const btn = document.getElementById('learn-btn');
-  btn.disabled = true; btn.textContent = '⏳ Analisando...';
-  toast('Analisando feedbacks...', 'success');
-  try {
-    const res = await apiFetch('/api/learn', 'POST');
-    if (res.processed === 0) {
-      toast('Nenhum feedback novo para processar.', 'success');
-    } else {
-      toast(`✅ ${res.processed} feedback(s) · ${res.new_rules?.length||0} regras · ${res.new_examples} exemplos`, 'success');
     }
-    refreshLearningStatus();
-  } catch (e) {
-    toast('Erro: ' + e.message, 'error');
-  } finally {
-    btn.disabled = false; btn.textContent = '🔍 Analisar e Aprender';
-  }
-}
+    function removeStaged(i) {
+      stagedFiles.splice(i, 1);
+      renderStaged();
+      document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
+    }
 
-async function resetLearning() {
-  if (!confirm('Remover todo o aprendizado acumulado?')) return;
-  try {
-    await apiFetch('/api/learning/reset', 'POST');
-    toast('Aprendizado resetado.', 'success');
-    refreshLearningStatus();
-  } catch (e) { toast(e.message, 'error'); }
-}
+    async function uploadFiles() {
+      if (!stagedFiles.length) return;
+      const btn = document.getElementById('upload-btn');
+      btn.disabled = true; btn.textContent = 'Enviando...';
+      const fd = new FormData();
+      stagedFiles.forEach(f => fd.append('files', f));
+      try {
+        const res = await fetch(API + '/api/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        toast(`✅ ${data.total} arquivo(s) enviado(s)!`, 'success');
+        stagedFiles = [];
+        renderStaged();
+        refreshDocList();
+        if (data.rebuild_started) startRebuildPolling();
+      } catch (e) {
+        toast('Erro no upload: ' + e.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '⬆ Enviar arquivos';
+      }
+    }
 
-// ── Cache ──────────────────────────────────────────────────────────────────────
-function clearHistory() {
-  document.getElementById('messages').innerHTML = '';
-  document.getElementById('empty-state').style.display = '';
-  state.messages = [];
-  state.pendingFeedback = {};
-  state.submittedFeedback = new Set();
-}
+    // Drag & drop
+    const dz = document.getElementById('drop-zone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragging'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragging'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); dz.classList.remove('dragging');
+      stagedFiles = [...stagedFiles, ...e.dataTransfer.files];
+      renderStaged();
+      document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
+    });
 
-// ── Panels ─────────────────────────────────────────────────────────────────────
-function openPanel(id) {
-  document.getElementById(id).classList.add('open');
-  if (id === 'stats-panel')      refreshStats();
-  if (id === 'learn-panel')      refreshLearningStatus();
-  if (id === 'upload-panel')     refreshDocList();
-  if (id === 'drive-panel')      refreshDriveStatus();
-  if (id === 'confluence-panel') refreshConfluenceStatus();
-  if (id === 'scraper-panel')    document.getElementById('scraper-url').focus();
-}
-function closePanel(id) {
-  document.getElementById(id).classList.remove('open');
-}
-function handleOverlayClick(e, id) {
-  if (e.target.id === id) closePanel(id);
-}
+    // ── Stats ──────────────────────────────────────────────────────────────────────
+    async function refreshStats() {
+      try {
+        const d = await apiFetch('/api/stats');
+        document.getElementById('st-total').textContent = d.total_interactions ?? '—';
+        document.getElementById('st-helpful').textContent = (d.helpful_rate != null ? d.helpful_rate.toFixed(0) + '%' : '—');
+        document.getElementById('st-thumbsup').textContent = d.helpful_count ?? '—';
+        document.getElementById('st-thumbsdn').textContent = d.not_helpful_count ?? '—';
+        document.getElementById('st-cached').textContent = d.cache?.cached_responses ?? d.cached_responses ?? '—';
+        document.getElementById('st-hitrate').textContent = (d.cache?.hit_rate != null ? d.cache.hit_rate.toFixed(0) + '%' : (d.hit_rate != null ? d.hit_rate.toFixed(0) + '%' : '—'));
+      } catch { }
+    }
 
-// ── Toast ──────────────────────────────────────────────────────────────────────
-function toast(msg, type='success') {
-  const container = document.getElementById('toast');
-  const el = document.createElement('div');
-  el.className = `toast-item ${type}`;
-  el.textContent = msg;
-  container.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
-}
+    async function clearCache() {
+      try {
+        await apiFetch('/api/cache/clear', 'POST');
+        toast('Cache limpo!', 'success');
+        refreshStats();
+      } catch (e) { toast(e.message, 'error'); }
+    }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+    // ── Learning ───────────────────────────────────────────────────────────────────
+    async function refreshLearningStatus() {
+      try {
+        const d = await apiFetch('/api/learning/status');
+        document.getElementById('lrn-rules').textContent = d.rules_count ?? '—';
+        document.getElementById('lrn-examples').textContent = d.examples_count ?? '—';
+        document.getElementById('lrn-pending').textContent = d.pending_feedback ?? '—';
+        const badge = document.getElementById('learn-badge');
+        badge.style.display = (d.pending_feedback > 0) ? '' : 'none';
+      } catch { }
+    }
 
-function formatText(text) {
-  // Very light markdown: **bold**, `code`, newlines → <p>
-  return escHtml(text)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .split('\n\n').map(p => p ? `<p>${p.replace(/\n/g,'<br>')}</p>` : '').join('');
-}
+    async function runLearning() {
+      const btn = document.getElementById('learn-btn');
+      btn.disabled = true; btn.textContent = '⏳ Analisando...';
+      toast('Analisando feedbacks...', 'success');
+      try {
+        const res = await apiFetch('/api/learn', 'POST');
+        if (res.processed === 0) {
+          toast('Nenhum feedback novo para processar.', 'success');
+        } else {
+          toast(`✅ ${res.processed} feedback(s) · ${res.new_rules?.length || 0} regras · ${res.new_examples} exemplos`, 'success');
+        }
+        refreshLearningStatus();
+      } catch (e) {
+        toast('Erro: ' + e.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔍 Analisar e Aprender';
+      }
+    }
 
-function autoResize(el) {
-  el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
-}
+    async function resetLearning() {
+      if (!confirm('Remover todo o aprendizado acumulado?')) return;
+      try {
+        await apiFetch('/api/learning/reset', 'POST');
+        toast('Aprendizado resetado.', 'success');
+        refreshLearningStatus();
+      } catch (e) { toast(e.message, 'error'); }
+    }
 
-// ── Keyboard ───────────────────────────────────────────────────────────────────
-document.getElementById('question-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
-});
-document.getElementById('question-input').addEventListener('input', function() {
-  autoResize(this);
-});
+    // ── Cache ──────────────────────────────────────────────────────────────────────
+    function clearHistory() {
+      document.getElementById('messages').innerHTML = '';
+      document.getElementById('empty-state').style.display = '';
+      state.messages = [];
+      state.pendingFeedback = {};
+      state.submittedFeedback = new Set();
+    }
 
-// ESC closes tray / panels
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeTray();
-    document.querySelectorAll('.panel-overlay.open').forEach(p => p.classList.remove('open'));
-  }
-});
+    // ── Nova conversa (limpa UI + histórico no servidor) ───────────────────────────
+    async function newChat() {
+      clearHistory();
+      try {
+        await apiFetch('/api/chat/reset', 'POST');
+        toast('🆕 Nova conversa iniciada.', 'success');
+      } catch (e) {
+        toast('Conversa limpa localmente (histórico do servidor pode persistir).', 'error');
+      }
+    }
 
-// ── Google Drive ──────────────────────────────────────────────────────────────
-async function refreshDriveStatus() {
-  try {
-    const s = await apiFetch('/api/drive/status');
-    document.getElementById('drive-not-configured').style.display = s.configured ? 'none' : '';
-    document.getElementById('drive-not-authed').style.display     = (s.configured && !s.authenticated) ? '' : 'none';
-    document.getElementById('drive-authed').style.display         = s.authenticated ? '' : 'none';
-  } catch {}
-}
+    // ── Panels ─────────────────────────────────────────────────────────────────────
+    function openPanel(id) {
+      document.getElementById(id).classList.add('open');
+      if (id === 'stats-panel') refreshStats();
+      if (id === 'learn-panel') refreshLearningStatus();
+      if (id === 'upload-panel') refreshDocList();
+      if (id === 'drive-panel') refreshDriveStatus();
+      if (id === 'confluence-panel') refreshConfluenceStatus();
+      if (id === 'scraper-panel') document.getElementById('scraper-url').focus();
+    }
+    function closePanel(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+    function handleOverlayClick(e, id) {
+      if (e.target.id === id) closePanel(id);
+    }
 
-async function driveAuth() {
-  try {
-    const r = await apiFetch('/api/drive/auth');
-    window.open(r.auth_url, '_blank');
-    toast('Autorize no browser e volte aqui. Aguardando...', 'success');
-    setTimeout(refreshDriveStatus, 5000);
-  } catch (e) { toast(e.message, 'error'); }
-}
+    // ── Toast ──────────────────────────────────────────────────────────────────────
+    function toast(msg, type = 'success') {
+      const container = document.getElementById('toast');
+      const el = document.createElement('div');
+      el.className = `toast-item ${type}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
 
-async function driveDisconnect() {
-  await apiFetch('/api/drive/disconnect', 'POST');
-  toast('Google Drive desconectado.', 'success');
-  refreshDriveStatus();
-}
+    // ── Helpers ────────────────────────────────────────────────────────────────────
+    function escHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
 
-async function driveListFiles() {
-  const folderId = document.getElementById('drive-folder-id').value.trim() || null;
-  try {
-    const r = await apiFetch('/api/drive/files' + (folderId ? `?folder_id=${folderId}` : ''));
-    const inner = document.getElementById('drive-files-inner');
-    document.getElementById('drive-files-list').style.display = '';
-    inner.innerHTML = r.files.map(f => `
+    function formatText(text) {
+      // Very light markdown: **bold**, `code`, newlines → <p>
+      return escHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .split('\n\n').map(p => p ? `<p>${p.replace(/\n/g, '<br>')}</p>` : '').join('');
+    }
+
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+    }
+
+    // ── Keyboard ───────────────────────────────────────────────────────────────────
+    document.getElementById('question-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+    });
+    document.getElementById('question-input').addEventListener('input', function () {
+      autoResize(this);
+    });
+
+    // ESC closes tray / panels
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeTray();
+        document.querySelectorAll('.panel-overlay.open').forEach(p => p.classList.remove('open'));
+      }
+    });
+
+    // ── Google Drive ──────────────────────────────────────────────────────────────
+    async function refreshDriveStatus() {
+      try {
+        const s = await apiFetch('/api/drive/status');
+        document.getElementById('drive-not-configured').style.display = s.configured ? 'none' : '';
+        document.getElementById('drive-not-authed').style.display = (s.configured && !s.authenticated) ? '' : 'none';
+        document.getElementById('drive-authed').style.display = s.authenticated ? '' : 'none';
+      } catch { }
+    }
+
+    async function driveAuth() {
+      try {
+        const r = await apiFetch('/api/drive/auth');
+        window.open(r.auth_url, '_blank');
+        toast('Autorize no browser e volte aqui. Aguardando...', 'success');
+        setTimeout(refreshDriveStatus, 5000);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function driveDisconnect() {
+      await apiFetch('/api/drive/disconnect', 'POST');
+      toast('Google Drive desconectado.', 'success');
+      refreshDriveStatus();
+    }
+
+    async function driveListFiles() {
+      const folderId = document.getElementById('drive-folder-id').value.trim() || null;
+      try {
+        const r = await apiFetch('/api/drive/files' + (folderId ? `?folder_id=${folderId}` : ''));
+        const inner = document.getElementById('drive-files-inner');
+        document.getElementById('drive-files-list').style.display = '';
+        inner.innerHTML = r.files.map(f => `
       <div class="file-item">
         <span class="fi-icon">${docIcon(f.name)}</span>
         <span class="fi-name">${escHtml(f.name)}</span>
         <span style="font-size:10.5px;color:var(--text-dim);margin-left:auto">${f.ext}</span>
       </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim)">Nenhum arquivo compatível</div>';
-  } catch (e) { toast(e.message, 'error'); }
-}
-
-async function driveSync() {
-  const folderId = document.getElementById('drive-folder-id').value.trim() || null;
-  const btn = document.getElementById('drive-sync-btn');
-  btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
-  try {
-    const r = await apiFetch('/api/drive/sync' + (folderId ? `?folder_id=${folderId}` : ''), 'POST');
-    toast(`✅ ${r.total} arquivo(s) sincronizado(s) do Drive!`, 'success');
-    refreshDocList();
-    if (r.rebuild_started) startRebuildPolling();
-  } catch (e) { toast(e.message, 'error'); }
-  finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar documentos'; }
-}
-
-// ── Confluence ─────────────────────────────────────────────────────────────────
-async function refreshConfluenceStatus() {
-  try {
-    const s = await apiFetch('/api/confluence/status');
-    document.getElementById('confluence-not-configured').style.display = s.connected ? 'none' : '';
-    document.getElementById('confluence-configured').style.display     = s.connected ? '' : 'none';
-    if (s.connected) {
-      document.getElementById('cf-connected-label').textContent = `Conectado — ${s.url}`;
-      await confluenceLoadSpaces();
+      } catch (e) { toast(e.message, 'error'); }
     }
-  } catch {}
-}
 
-async function confluenceSaveConfig() {
-  const url   = document.getElementById('cf-url').value.trim();
-  const email = document.getElementById('cf-email').value.trim();
-  const token = document.getElementById('cf-token').value.trim();
-  if (!url || !email || !token) { toast('Preencha todos os campos.', 'error'); return; }
-  try {
-    await apiFetch('/api/confluence/config', 'POST', {url, email, token});
-    toast('✅ Confluence conectado!', 'success');
-    refreshConfluenceStatus();
-  } catch (e) { toast(e.message, 'error'); }
-}
+    async function driveSync() {
+      const folderId = document.getElementById('drive-folder-id').value.trim() || null;
+      const btn = document.getElementById('drive-sync-btn');
+      btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
+      try {
+        const r = await apiFetch('/api/drive/sync' + (folderId ? `?folder_id=${folderId}` : ''), 'POST');
+        toast(`✅ ${r.total} arquivo(s) sincronizado(s) do Drive!`, 'success');
+        refreshDocList();
+        if (r.rebuild_started) startRebuildPolling();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar documentos'; }
+    }
 
-function confluenceDisconnect() {
-  document.getElementById('confluence-configured').style.display     = 'none';
-  document.getElementById('confluence-not-configured').style.display = '';
-}
+    // ── Confluence ─────────────────────────────────────────────────────────────────
+    async function refreshConfluenceStatus() {
+      try {
+        const s = await apiFetch('/api/confluence/status');
+        document.getElementById('confluence-not-configured').style.display = s.connected ? 'none' : '';
+        document.getElementById('confluence-configured').style.display = s.connected ? '' : 'none';
+        if (s.connected) {
+          document.getElementById('cf-connected-label').textContent = `Conectado — ${s.url}`;
+          await confluenceLoadSpaces();
+        }
+      } catch { }
+    }
 
-async function confluenceLoadSpaces() {
-  try {
-    const r   = await apiFetch('/api/confluence/spaces');
-    const sel = document.getElementById('cf-space-select');
-    sel.innerHTML = '<option value="">Selecione um espaço...</option>' +
-      r.spaces.map(s => `<option value="${s.key}">${escHtml(s.name)} (${s.key})</option>`).join('');
-  } catch {}
-}
+    async function confluenceSaveConfig() {
+      const url = document.getElementById('cf-url').value.trim();
+      const email = document.getElementById('cf-email').value.trim();
+      const token = document.getElementById('cf-token').value.trim();
+      if (!url || !email || !token) { toast('Preencha todos os campos.', 'error'); return; }
+      try {
+        await apiFetch('/api/confluence/config', 'POST', { url, email, token });
+        toast('✅ Confluence conectado!', 'success');
+        refreshConfluenceStatus();
+      } catch (e) { toast(e.message, 'error'); }
+    }
 
-async function confluenceListPages() {
-  const key = document.getElementById('cf-space-select').value;
-  if (!key) { toast('Selecione um espaço.', 'error'); return; }
-  try {
-    const r     = await apiFetch(`/api/confluence/pages?space_key=${key}`);
-    const inner = document.getElementById('cf-pages-inner');
-    document.getElementById('cf-pages-list').style.display = '';
-    inner.innerHTML = r.pages.map(p => `
+    function confluenceDisconnect() {
+      document.getElementById('confluence-configured').style.display = 'none';
+      document.getElementById('confluence-not-configured').style.display = '';
+    }
+
+    async function confluenceLoadSpaces() {
+      try {
+        const r = await apiFetch('/api/confluence/spaces');
+        const sel = document.getElementById('cf-space-select');
+        sel.innerHTML = '<option value="">Selecione um espaço...</option>' +
+          r.spaces.map(s => `<option value="${s.key}">${escHtml(s.name)} (${s.key})</option>`).join('');
+      } catch { }
+    }
+
+    async function confluenceListPages() {
+      const key = document.getElementById('cf-space-select').value;
+      if (!key) { toast('Selecione um espaço.', 'error'); return; }
+      try {
+        const r = await apiFetch(`/api/confluence/pages?space_key=${key}`);
+        const inner = document.getElementById('cf-pages-inner');
+        document.getElementById('cf-pages-list').style.display = '';
+        inner.innerHTML = r.pages.map(p => `
       <div class="file-item">
         <span class="fi-icon">📋</span>
         <span class="fi-name">${escHtml(p.title)}</span>
@@ -1831,130 +2751,131 @@ async function confluenceListPages() {
                 data-id="${escHtml(p.id)}" data-title="${escHtml(p.title)}"
                 onclick="confluenceSyncPage(this.dataset.id, this.dataset.title)">↓</button>
       </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim)">Nenhuma página</div>';
-  } catch (e) { toast(e.message, 'error'); }
-}
+      } catch (e) { toast(e.message, 'error'); }
+    }
 
-async function confluenceSync() {
-  const key = document.getElementById('cf-space-select').value;
-  if (!key) { toast('Selecione um espaço.', 'error'); return; }
-  const btn = document.getElementById('cf-sync-btn');
-  btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
-  try {
-    const r = await apiFetch(`/api/confluence/sync?space_key=${key}`, 'POST');
-    toast(`✅ ${r.total} página(s) sincronizada(s) do Confluence!`, 'success');
-    refreshDocList();
-    if (r.rebuild_started) startRebuildPolling();
-  } catch (e) { toast(e.message, 'error'); }
-  finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar espaço'; }
-}
+    async function confluenceSync() {
+      const key = document.getElementById('cf-space-select').value;
+      if (!key) { toast('Selecione um espaço.', 'error'); return; }
+      const btn = document.getElementById('cf-sync-btn');
+      btn.disabled = true; btn.textContent = '⏳ Sincronizando...';
+      try {
+        const r = await apiFetch(`/api/confluence/sync?space_key=${key}`, 'POST');
+        toast(`✅ ${r.total} página(s) sincronizada(s) do Confluence!`, 'success');
+        refreshDocList();
+        if (r.rebuild_started) startRebuildPolling();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { btn.disabled = false; btn.textContent = '🔄 Sincronizar espaço'; }
+    }
 
-async function confluenceSyncPage(pageId, title) {
-  try {
-    const r = await apiFetch(`/api/confluence/sync-page?page_id=${pageId}`, 'POST');
-    toast(`✅ "${title}" sincronizado!`, 'success');
-    refreshDocList();
-  } catch (e) { toast(e.message, 'error'); }
-}
+    async function confluenceSyncPage(pageId, title) {
+      try {
+        const r = await apiFetch(`/api/confluence/sync-page?page_id=${pageId}`, 'POST');
+        toast(`✅ "${title}" sincronizado!`, 'success');
+        refreshDocList();
+      } catch (e) { toast(e.message, 'error'); }
+    }
 
-// ── Rebuild progress ───────────────────────────────────────────────────────────
-let _rebuildPoller = null;
+    // ── Rebuild progress ───────────────────────────────────────────────────────────
+    let _rebuildPoller = null;
 
-function startRebuildPolling() {
-  const banner = document.getElementById('rebuild-banner');
-  banner.style.display = 'flex';
-  document.getElementById('rebuild-banner-icon').textContent = '⏳';
-  document.getElementById('rebuild-banner-text').textContent = 'Reconstruindo base de conhecimento...';
+    function startRebuildPolling() {
+      const banner = document.getElementById('rebuild-banner');
+      banner.style.display = 'flex';
+      document.getElementById('rebuild-banner-icon').textContent = '⏳';
+      document.getElementById('rebuild-banner-text').textContent = 'Reconstruindo base de conhecimento...';
 
-  if (_rebuildPoller) clearInterval(_rebuildPoller);
-  _rebuildPoller = setInterval(async () => {
-    try {
-      const r = await apiFetch('/api/build/status');
-      if (r.status === 'running') return; // ainda rodando — aguarda próximo tick
+      if (_rebuildPoller) clearInterval(_rebuildPoller);
+      _rebuildPoller = setInterval(async () => {
+        try {
+          const r = await apiFetch('/api/build/status');
+          if (r.status === 'running') return; // ainda rodando — aguarda próximo tick
 
-      clearInterval(_rebuildPoller);
-      _rebuildPoller = null;
+          clearInterval(_rebuildPoller);
+          _rebuildPoller = null;
 
-      if (r.status === 'done') {
-        document.getElementById('rebuild-banner-icon').textContent = '✅';
-        document.getElementById('rebuild-banner-text').textContent = 'Base atualizada! Pronto para perguntas.';
-        // atualiza indicador de status no header
-        updateStatusUI(await apiFetch('/api/status'));
-      } else {
-        document.getElementById('rebuild-banner-icon').textContent = '❌';
-        document.getElementById('rebuild-banner-text').textContent = `Erro no rebuild: ${r.message}`;
-      }
-      setTimeout(() => { banner.style.display = 'none'; }, 4000);
-    } catch { /* silencia erros de rede durante polling */ }
-  }, 2000); // polling a cada 2s
-}
+          if (r.status === 'done') {
+            document.getElementById('rebuild-banner-icon').textContent = '✅';
+            document.getElementById('rebuild-banner-text').textContent = 'Base atualizada! Pronto para perguntas.';
+            // atualiza indicador de status no header
+            updateStatusUI(await apiFetch('/api/status'));
+          } else {
+            document.getElementById('rebuild-banner-icon').textContent = '❌';
+            document.getElementById('rebuild-banner-text').textContent = `Erro no rebuild: ${r.message}`;
+          }
+          setTimeout(() => { banner.style.display = 'none'; }, 4000);
+        } catch { /* silencia erros de rede durante polling */ }
+      }, 2000); // polling a cada 2s
+    }
 
-// ── Web Scraper ────────────────────────────────────────────────────────────────
-let _scraperDepth = 1;
+    // ── Web Scraper ────────────────────────────────────────────────────────────────
+    let _scraperDepth = 1;
 
-function scraperToggleCrawl(enabled) {
-  document.getElementById('scraper-depth-row').style.display = enabled ? '' : 'none';
-}
+    function scraperToggleCrawl(enabled) {
+      document.getElementById('scraper-depth-row').style.display = enabled ? '' : 'none';
+    }
 
-function scraperSetDepth(d) {
-  _scraperDepth = d;
-  document.querySelectorAll('.scraper-depth-btn').forEach(b => {
-    b.classList.toggle('active', parseInt(b.dataset.depth) === d);
-  });
-  const hints = {
-    1: 'Seguirá apenas os links diretos da página raiz.',
-    2: 'Raiz → links diretos → links dos links diretos.',
-    3: 'Três níveis de profundidade. Use com max. de páginas baixo.',
-  };
-  document.getElementById('scraper-depth-hint').textContent = hints[d] || '';
-}
+    function scraperSetDepth(d) {
+      _scraperDepth = d;
+      document.querySelectorAll('.scraper-depth-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.depth) === d);
+      });
+      const hints = {
+        1: 'Seguirá apenas os links diretos da página raiz.',
+        2: 'Raiz → links diretos → links dos links diretos.',
+        3: 'Três níveis de profundidade. Use com max. de páginas baixo.',
+      };
+      document.getElementById('scraper-depth-hint').textContent = hints[d] || '';
+    }
 
-async function scraperSync() {
-  const url = document.getElementById('scraper-url').value.trim();
-  if (!url) { toast('Cole uma URL primeiro.', 'error'); return; }
-  if (!url.startsWith('http')) { toast('URL inválida. Use http:// ou https://', 'error'); return; }
+    async function scraperSync() {
+      const url = document.getElementById('scraper-url').value.trim();
+      if (!url) { toast('Cole uma URL primeiro.', 'error'); return; }
+      if (!url.startsWith('http')) { toast('URL inválida. Use http:// ou https://', 'error'); return; }
 
-  const crawl    = document.getElementById('scraper-crawl-toggle').checked;
-  const depth    = crawl ? _scraperDepth : 0;
-  const maxPages = parseInt(document.getElementById('scraper-max-pages').value) || 20;
+      const crawl = document.getElementById('scraper-crawl-toggle').checked;
+      const depth = crawl ? _scraperDepth : 0;
+      const maxPages = parseInt(document.getElementById('scraper-max-pages').value) || 20;
 
-  const btn = document.getElementById('scraper-sync-btn');
-  btn.disabled = true;
-  btn.textContent = '⏳ Scraping...';
+      const btn = document.getElementById('scraper-sync-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Scraping...';
 
-  try {
-    const r = await apiFetch('/api/scraper/sync', 'POST', { url, depth, max_pages: maxPages });
+      try {
+        const r = await apiFetch('/api/scraper/sync', 'POST', { url, depth, max_pages: maxPages });
 
-    // Mostra resultado
-    const inner = document.getElementById('scraper-result-inner');
-    document.getElementById('scraper-result').style.display = '';
-    inner.innerHTML = r.downloaded.map(f => `
+        // Mostra resultado
+        const inner = document.getElementById('scraper-result-inner');
+        document.getElementById('scraper-result').style.display = '';
+        inner.innerHTML = r.downloaded.map(f => `
       <div class="file-item">
         <span class="fi-icon">🌐</span>
         <span class="fi-name" style="font-size:11.5px">${escHtml(f.url)}</span>
         <span style="font-size:10.5px;color:var(--text-dim);margin-left:auto;white-space:nowrap">✅</span>
       </div>`).join('');
 
-    if (r.failed.length) {
-      inner.innerHTML += r.failed.map(f => `
+        if (r.failed.length) {
+          inner.innerHTML += r.failed.map(f => `
         <div class="file-item" style="opacity:.6">
           <span class="fi-icon">❌</span>
           <span class="fi-name" style="font-size:11px">${escHtml(f.url)}</span>
         </div>`).join('');
+        }
+
+        toast(`✅ ${r.total} página(s) capturada(s)!`, 'success');
+        refreshDocList();
+        if (r.rebuild_started) startRebuildPolling();
+      } catch (e) {
+        toast(e.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 Iniciar scraping';
+      }
     }
 
-    toast(`✅ ${r.total} página(s) capturada(s)!`, 'success');
-    refreshDocList();
-    if (r.rebuild_started) startRebuildPolling();
-  } catch (e) {
-    toast(e.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '🔄 Iniciar scraping';
-  }
-}
-
-// ── Boot ───────────────────────────────────────────────────────────────────────
-init();
-</script>
+    // ── Boot ───────────────────────────────────────────────────────────────────────
+    init();
+  </script>
 </body>
+
 </html>

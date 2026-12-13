@@ -1,279 +1,242 @@
-# 📚 RAG Q&A System v1.0
+# RAG Q&A System
 
-Sistema completo de perguntas e respostas inteligente com
-Retrieval-Augmented Generation (RAG), desenvolvido do zero
-como projeto de portfólio.
+Sistema de perguntas e respostas sobre documentos próprios, baseado em
+Retrieval-Augmented Generation (RAG). Roda inteiramente local: os modelos
+são servidos pelo Ollama e nenhum dado sai da máquina.
 
-## 🏆 Resultados da Avaliação
+## Resultados
 
-| Dataset | Métrica | Score |
-|---------|---------|-------|
-| SQuAD 2.0 | F1 Score | 53% (real ~72%) |
-| SQuAD 2.0 | Exact Match | 30% |
-| SQuAD 2.0 | Score Geral | **84.49% 🏆** |
-| Amnesty QA | Factual Accuracy | ~70% |
-| Todos | Has Sources Rate | **100%** |
-| Todos | Success Rate | **100%** |
+Avaliação com o SQuAD 2.0 (conjunto de validação), 50 perguntas com resposta.
 
-> Score geral acima do Mistral 7B standalone (referência: F1 ~65%)
+| Métrica | Resultado |
+|---|---|
+| F1 | 66,8% |
+| Exact Match | 42,0% |
+| Tempo médio por pergunta | 20,4 s |
 
----
+Configuração: Mistral 7B, temperatura 0,2, embeddings all-MiniLM-L6-v2,
+reranker ms-marco-MiniLM-L-6-v2, execução apenas em CPU (Intel Core i7-6500U,
+16 GB de RAM, sem GPU).
 
-## ✨ Funcionalidades
-
-### 🔍 Core RAG
-- **FAISS Vector Store** — busca semântica eficiente
-- **Cross-Encoder Re-ranking** — reordenação por relevância real
-- **Cache Semântico** — respostas instantâneas para perguntas similares
-- **Chunking Inteligente** — divisão por parágrafos e frases naturais
-
-### 🤖 Modelos e Modos
-- **5 modelos Ollama**: Mistral, Llama2, Neural Chat, OpenChat, DeepSeek R1
-- **3 modos de conhecimento**: Apenas documentos, Híbrido, Conciso
-- **Troca de modelo em runtime** sem reiniciar o sistema
-
-### 🧠 Aprendizado Contínuo
-- **Feedback Loop** completo (👍👎 + comentários)
-- **Prompt-Based Learning** — regras e exemplos via feedback
-- **FeedbackLearner** — LLM analisa feedbacks e melhora respostas futuras
-
-### 📄 Ingestão de Documentos
-- Upload de arquivos (PDF, TXT, DOCX, Markdown)
-- Web Scraping de URLs
-- Suporte a múltiplos formatos simultaneamente
-
-### 🔌 API e Interface
-- **FastAPI REST** com documentação automática (`/docs`)
-- **Frontend HTML/CSS/JS** próprio (sem Streamlit)
-- **Dashboard** de estatísticas com gráficos
-- **WebSocket** para comunicação em tempo real
-
-### 🧪 Qualidade
-- **44/44 testes automatizados** passando (pytest)
-- **Avaliação com datasets padrão** (SQuAD 2.0, Amnesty QA)
-- **GPU configurada** (Ollama com aceleração NVIDIA)
-
----
-
-## 🚀 Tecnologias
-
-| Categoria | Tecnologia |
-|-----------|------------|
-| Backend | FastAPI + Python 3.12 |
-| LLM | Ollama (Mistral, Llama2, Neural Chat, OpenChat, DeepSeek) |
-| Embeddings | Sentence Transformers (all-MiniLM-L6-v2) |
-| Vector Store | FAISS |
-| Re-ranking | Cross-Encoder |
-| Cache | SQLite (semântico via embeddings) |
-| Database | SQLite |
-| Frontend | HTML + CSS + JavaScript vanilla |
-| Testes | pytest (44 testes) |
-| Avaliação | RAGAS + SQuAD 2.0 + Amnesty QA |
-
----
-
-## 📦 Instalação
+Esses números são anteriores à troca para os modelos multilíngues e ao novo
+prompt de extração do modo `concise`, e devem ser medidos de novo. Na
+análise desta rodada, a maior parte das respostas parcialmente corretas trazia
+o fato certo em uma frase mais longa que o gabarito, o que o F1 e o Exact
+Match penalizam. Para reproduzir:
 
 ```bash
-# 1. Clonar
+python evaluation/evaluate_squad.py --samples 50 --model mistral --no-ragas
+```
+
+## Como funciona
+
+```
+Documentos → chunks de até 120 tokens (sobreposição de 20)
+           → embeddings multilíngues (paraphrase-multilingual-MiniLM-L12-v2)
+           → índice FAISS
+
+Pergunta   → FAISS: 40 candidatos mais próximos   (recall)
+           → cross-encoder multilíngue: 4 mais relevantes   (precisão)
+           → LLM (Ollama) gera a resposta com base nesses trechos
+```
+
+A busca vetorial é rápida e traz um conjunto amplo de candidatos. O
+cross-encoder, mais lento e mais preciso, avalia cada par
+pergunta–trecho e reordena esse conjunto antes da geração.
+
+Os dois modelos são multilíngues e funcionam com documentos e perguntas em
+português. O modelo de embeddings lê no máximo 128 tokens por trecho, por isso
+os chunks são medidos com o tokenizador do próprio modelo, e nenhum é truncado,
+em qualquer idioma. Ao trocar o modelo ou o chunking em `config/config.yaml`,
+o índice é reconstruído automaticamente.
+
+## Funcionalidades
+
+**Recuperação e geração**
+- Busca vetorial com FAISS e reordenação com cross-encoder, ambos multilíngues
+- Chunking por seções, parágrafos e frases
+- Respostas em streaming: o texto aparece conforme é gerado
+- Histórico curto de conversa para perguntas de continuação
+- Tempo de cada etapa (busca, primeiro token, geração) registrado no log
+
+**Modelos e modos**
+- Modelos via Ollama: Qwen3 8B, Qwen3 4B, Mistral 7B, Llama 2, Neural Chat,
+  OpenChat e DeepSeek R1, com troca em tempo de execução
+- Raciocínio (`<think>`) desligado automaticamente nos modelos que o têm
+- Modos de conhecimento: apenas documentos, híbrido e conciso
+
+**Cache**
+- Cache semântico de respostas, separado por modelo e por modo, usando o
+  mesmo modelo de embeddings da busca
+- Expiração em 24 horas e limpeza automática quando a base muda
+
+**Ingestão de documentos**
+- Upload de PDF, DOCX, TXT e Markdown
+- Conectores para Google Drive, Confluence e páginas web (com crawling)
+- Reconstrução automática do índice após cada sincronização
+
+**Aprendizado por feedback**
+- Avaliação das respostas (útil / não útil) com comentários
+- Extração de regras de comportamento e exemplos corrigidos a partir dos
+  feedbacks negativos, aplicados nas respostas seguintes
+
+## Tecnologias
+
+| Camada | Tecnologia |
+|---|---|
+| Backend | Python 3.11+, FastAPI |
+| LLM | Ollama |
+| Embeddings | Sentence Transformers (paraphrase-multilingual-MiniLM-L12-v2) |
+| Busca vetorial | FAISS |
+| Reordenação | Cross-encoder (mmarco-mMiniLMv2-L12-H384-v1) |
+| Orquestração | LangChain 1.x |
+| Persistência | SQLite (interações, feedback e cache) |
+| Frontend | HTML, CSS e JavaScript |
+| Testes | pytest (103 testes) |
+| Avaliação | SQuAD 2.0, Amnesty QA, RAGAS |
+
+## Instalação
+
+Pré-requisitos: Python 3.11+ e [Ollama](https://ollama.com).
+
+```bash
 git clone https://github.com/fehnicchio/rag-system.git
 cd rag-system
 
-# 2. Virtual environment
 python -m venv venv
-source venv/Scripts/activate  # Windows Git Bash
-# source venv/bin/activate    # Linux/Mac
+source venv/bin/activate        # Windows: venv\Scripts\activate
 
-# 3. Verificar + instalar dependências
-python setup.py
+pip install -r requirements.txt
+ollama pull mistral             # ou: ollama pull qwen3:8b
 
-# 4. Instalar Ollama
-# https://ollama.ai → Download → Install
-ollama pull mistral
-
-# 5. Configurar ambiente
-cp .env.example .env
-# Edite o .env se necessário
-
-# 6. Rodar
 python server.py
 ```
 
-Abra: **http://localhost:8000**
+A interface fica em http://localhost:8000. Na primeira execução, os modelos de
+embeddings e de reordenação são baixados do Hugging Face (cerca de 1 GB).
 
----
-
-## 🛠️ Como Usar
-
-### Pela Interface Web
-
-```
-1. Clique "Inicializar Sistema"
-2. Adicione documentos (upload ou URL)
-3. Clique "Construir Base"
-4. Faça perguntas!
-5. Avalie as respostas (👍👎)
-6. Use "Analisar e Aprender" para melhorar o sistema
-```
-
-### Pelo Script de Setup
+Para conferir os modelos com os seus documentos (limite de tokens dos chunks,
+similaridade em português, ordenação do reranker e limiares sugeridos):
 
 ```bash
-# Verificar + instalar + testar
-python setup.py
-
-# Forçar reinstalação de dependências
-python setup.py --fix
-
-# Verificar + subir servidor automaticamente
-python setup.py --run
+python evaluation/check_models.py
 ```
 
-### Pela API REST
+O script `setup.py` verifica o ambiente (Python, Ollama, dependências e
+imports do projeto):
 
 ```bash
-# Inicializar sistema
-curl -X POST http://localhost:8000/api/initialize \
-  -H "Content-Type: application/json" \
-  -d '{"model": "mistral"}'
+python setup.py          # verifica e instala o que faltar
+python setup.py --fix    # realinha as dependências com o requirements.txt
+python setup.py --run    # verifica e sobe o servidor
+```
 
-# Fazer pergunta
+## Uso
+
+**Interface web**
+
+1. Adicione documentos pelo painel Documentos ou por um dos conectores.
+2. Aguarde a reconstrução da base (automática) ou use Construir Base.
+3. Escolha o modelo e o modo de conhecimento e faça as perguntas.
+4. Avalie as respostas; em Aprendizado, use Analisar e Aprender para
+   incorporar os feedbacks.
+
+**API**
+
+```bash
 curl -X POST http://localhost:8000/api/query \
   -H "Content-Type: application/json" \
   -d '{"question": "O que é RAG?", "knowledge_mode": "docs_only"}'
-
-# Documentação completa
-open http://localhost:8000/docs
 ```
 
----
+A documentação interativa fica em http://localhost:8000/docs.
 
-## 📁 Estrutura do Projeto
+| Método | Endpoint | Descrição |
+|---|---|---|
+| GET | `/api/status` | Estado do sistema e documentos carregados |
+| POST | `/api/init` | Inicializa o sistema manualmente |
+| POST | `/api/build` | Reconstrói a base de conhecimento |
+| GET | `/api/build/status` | Estado da última reconstrução |
+| POST | `/api/query` | Faz uma pergunta |
+| POST | `/api/query/stream` | Faz uma pergunta com resposta em streaming (NDJSON) |
+| POST | `/api/feedback` | Registra a avaliação de uma resposta |
+| POST | `/api/chat/reset` | Limpa o histórico da conversa |
+| GET | `/api/documents` | Lista os documentos |
+| DELETE | `/api/documents/{nome}` | Remove um documento |
+| POST | `/api/upload` | Envia arquivos |
+| POST | `/api/scraper/sync` | Captura páginas web |
+| GET | `/api/models` | Lista modelos e modos |
+| POST | `/api/settings/model` | Troca o modelo |
+| POST | `/api/settings/mode` | Troca o modo de conhecimento |
+| GET | `/api/stats` | Estatísticas de uso e de cache |
+| POST | `/api/cache/clear` | Limpa o cache |
+| GET | `/api/learning/status` | Estado do aprendizado |
+| POST | `/api/learn` | Processa os feedbacks pendentes |
+| POST | `/api/learning/reset` | Remove o aprendizado acumulado |
+
+Os conectores têm rotas próprias em `/api/drive/*` e `/api/confluence/*`.
+
+## Estrutura
 
 ```
 rag-system/
-├── server.py                  # Backend FastAPI
-├── setup.py                   # Script de setup e health check
-├── frontend/
-│   └── index.html             # Frontend (HTML + CSS + JS)
+├── server.py                    API FastAPI
+├── setup.py                     Verificação do ambiente
+├── frontend/index.html          Interface web
+├── config/config.yaml           Configuração (chunks, recuperação, geração)
 ├── src/
-│   ├── rag_system.py          # Sistema RAG principal
-│   ├── cache/
-│   │   └── cache_manager.py  # Cache semântico
-│   ├── connectors/
-│   │   ├── confluence.py      # Sync com Confluence
-│   │   ├── google_drive.py    # Sync com Google Drive
-│   │   └── web_scraper.py     # Web scraping (URL única ou crawling)
-│   ├── database/
-│   │   └── models.py          # SQLite (interações + feedback)
-│   ├── embeddings/
-│   │   └── embedding_manager.py  # Sentence Transformers
-│   ├── generation/
-│   │   └── llm_chain.py       # LLM Chain (Ollama)
-│   ├── learning/
-│   │   ├── feedback_learner.py  # Aprendizado via feedback
-│   │   └── learning_store.py    # Persistência do aprendizado
-│   ├── ranking/
-│   │   └── reranker.py        # Cross-Encoder Re-ranker
-│   ├── retrieval/
-│   │   └── vector_store.py    # FAISS Vector Store
-│   └── utils.py               # Utilitários
-├── evaluation/
-│   ├── evaluate_rag.py        # Avaliação com Amnesty QA
-│   └── evaluate_squad.py      # Avaliação com SQuAD 2.0
-├── tests/
-│   ├── test_modules.py        # Testes de módulos
-│   ├── test_retrieval_pipeline.py  # Pool FAISS, reranker, índice, histórico, cache
-│   └── test_server.py         # Testes da API
-├── docs/
-│   └── API.md                 # Documentação da API REST
-├── config/
-│   └── config.yaml            # Configurações do sistema
-├── data/
-│   └── documents/             # Seus documentos aqui
-├── requirements.txt           # Dependências Python
-├── pytest.ini                 # Configuração dos testes
-├── .env.example               # Template de variáveis de ambiente
-└── .gitignore
+│   ├── rag_system.py            Orquestração do pipeline
+│   ├── embeddings/              Modelo de embeddings
+│   ├── retrieval/               Carregamento, chunking e índice FAISS
+│   ├── ranking/                 Cross-encoder
+│   ├── generation/              Prompts e chamada ao LLM
+│   ├── cache/                   Cache semântico
+│   ├── database/                Interações e feedback (SQLite)
+│   ├── learning/                Aprendizado por feedback
+│   └── connectors/              Google Drive, Confluence e web
+├── evaluation/                  Avaliação (SQuAD 2.0, Amnesty QA, RAGAS) e check_models.py
+├── tests/                       Testes automatizados
+├── docs/API.md                  Documentação da API
+└── data/documents/              Documentos indexados
 ```
 
----
-
-## 🔌 Endpoints da API
-
-| Método | Endpoint | Descrição |
-|--------|----------|-----------|
-| GET | `/api/status` | Status do sistema |
-| POST | `/api/initialize` | Inicializar RAG |
-| POST | `/api/build` | Construir base de conhecimento |
-| POST | `/api/query` | Fazer pergunta |
-| POST | `/api/feedback` | Enviar feedback |
-| POST | `/api/documents/upload` | Upload de arquivos |
-| POST | `/api/scrape` | Scraping de URL |
-| GET | `/api/dashboard` | Estatísticas |
-| GET | `/api/models` | Listar modelos |
-| GET | `/api/models/check` | Verificar modelos instalados |
-| POST | `/api/settings/model` | Trocar modelo |
-| POST | `/api/settings/mode` | Trocar modo de conhecimento |
-| POST | `/api/learning/analyze` | Aprender com feedbacks |
-| GET | `/api/cache/stats` | Estatísticas do cache |
-| POST | `/api/cache/clear` | Limpar cache |
-| GET | `/docs` | Documentação automática (Swagger) |
-
-Documentação completa: [`docs/API.md`](docs/API.md)
-
----
-
-## 🧪 Testes
+## Avaliação
 
 ```bash
-# Todos os testes
-pytest tests/ -v
+# SQuAD 2.0: F1 e Exact Match
+python evaluation/evaluate_squad.py --samples 50 --model mistral --no-ragas
 
-# Só módulos (sem servidor)
-pytest tests/test_modules.py -v
-
-# Só API
-pytest tests/test_server.py -v
+# Com métricas RAGAS (faithfulness, answer relevancy, context precision),
+# usando o próprio modelo do Ollama como juiz
+python evaluation/evaluate_squad.py --samples 50 --model mistral --ragas-samples 10
 ```
 
-```
-Resultado atual: 44/44 testes passando ✅
-```
+O RAGAS chama o LLM cerca de seis vezes por resposta avaliada; em CPU, limite
+a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
 
----
-
-## 📊 Avaliação
+## Testes
 
 ```bash
-# SQuAD 2.0 (padrão da indústria)
-python evaluation/evaluate_squad.py --samples 10 --no-ragas
-
-# Amnesty QA (específico para RAG)
-python evaluation/evaluate_rag.py --samples 20 --no-ragas
-
-# Com métricas RAGAS avançadas
-python evaluation/evaluate_squad.py --samples 5
+pytest tests/
 ```
 
----
+Os testes rodam isolados, com banco, cache e documentos em diretórios
+temporários, e não dependem do Ollama nem do download de modelos.
 
-## 🔒 Privacidade
+## Privacidade
 
-- Todos os modelos rodam **localmente** via Ollama
-- **Nenhum dado** é enviado para APIs externas
-- Documentos ficam **100% na sua máquina**
-- Ideal para dados sensíveis e uso corporativo
+Os modelos rodam localmente pelo Ollama, e os documentos permanecem na
+máquina. Nenhum conteúdo é enviado a APIs externas, exceto quando um
+conector (Google Drive, Confluence ou web) é usado explicitamente para
+buscar documentos.
 
----
+## Licença
 
-## 📄 Licença
+[PolyForm Noncommercial License 1.0.0](LICENSE)
 
-PolyForm Noncommercial License 1.0.0
+## Autor
 
-## 👨‍💻 Autor
+Fernando H. Velame Nicchio — Engenheiro de Computação.
+Backend, visão computacional e IA.
 
-**Fernando** — Engenheiro de Computação  
-Especialização: Backend Development, Visão Computacional, IA
-
-[![GitHub](https://img.shields.io/badge/GitHub-fehnicchio-black)](https://github.com/fehnicchio)
+[github.com/fehnicchio](https://github.com/fehnicchio)

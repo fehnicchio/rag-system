@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.utils import load_config, ensure_directories_exist, list_documents
 from src.embeddings.embedding_manager import EmbeddingManager
-from src.retrieval.vector_store import VectorStore
+from src.retrieval.vector_store import VectorStore, IndexOutdatedError
 from src.generation.llm_chain import RAGChain
 from src.ranking.reranker import DocumentReranker
 
@@ -55,25 +55,38 @@ class RAGSystem:
     # ─── Inicialização ─────────────────────────────────────────────────────────
 
     def _init_embeddings(self):
+        emb_cfg = self.config['embeddings']
         self.embedding_manager = EmbeddingManager(
-            model_name=self.config['embeddings']['model']
+            model_name=emb_cfg['model'],
+            device=emb_cfg.get('device', 'cpu'),
         )
 
     def _init_vector_store(self):
         self.vector_store = VectorStore(
             embeddings=self.embedding_manager.get_embeddings(),
-            index_path=self.config['paths']['faiss_index']
+            index_path=self.config['paths']['faiss_index'],
+            embedding_model=self.config['embeddings']['model'],
+            chunking=self._chunking_signature(),
         )
         try:
             self.vector_store.load_index()
             self.retriever_ready = True
             logger.info("✅ Índice FAISS carregado")
+        except IndexOutdatedError as e:
+            # O server.py reconstrói a base no startup quando o sistema não
+            # está pronto e há documentos.
+            logger.warning(f"⚠️  {e}")
+            self.retriever_ready = False
         except FileNotFoundError:
             logger.info("ℹ️  Índice não encontrado. Construa a base primeiro.")
             self.retriever_ready = False
         except Exception as e:
             logger.error(f"❌ Índice existe mas não pôde ser carregado: {e}")
             self.retriever_ready = False
+
+    def _chunking_signature(self) -> str:
+        d = self.config.get('documents', {})
+        return f"{d.get('chunk_tokens')}/{d.get('chunk_overlap_tokens')} tokens"
 
     def _init_llm_chain(self):
         try:
@@ -87,7 +100,13 @@ class RAGSystem:
             # Carrega o cross-encoder uma vez só; antes era recarregado
             # do disco a cada rebuild (upload, sync, delete).
             if getattr(self, 'reranker', None) is None:
-                self.reranker = DocumentReranker()
+                rr_cfg = self.config.get('reranker', {})
+                self.reranker = DocumentReranker(
+                    model_name=rr_cfg.get('model', DocumentReranker.DEFAULT_MODEL),
+                    min_score=rr_cfg.get('min_score', DocumentReranker.MIN_RELEVANCE_SCORE),
+                    # Fallback sem cross-encoder reaproveita o modelo já carregado
+                    fallback_embeddings=self.embedding_manager.get_embeddings(),
+                )
 
             pool_size    = self._calculate_pool_size()
             final_k      = self.config['retrieval']['k']
@@ -184,10 +203,18 @@ class RAGSystem:
         logger.info(f"📄 {len(doc_paths)} documentos encontrados")
 
         try:
+            docs_cfg  = self.config['documents']
+            tokenizer = self.embedding_manager.get_tokenizer()
+            if tokenizer is not None:
+                # Chunks medidos em tokens do próprio modelo de embeddings
+                chunk_size, chunk_overlap = docs_cfg['chunk_tokens'], docs_cfg['chunk_overlap_tokens']
+            else:
+                chunk_size, chunk_overlap = docs_cfg['chunk_size'], docs_cfg['chunk_overlap']
             chunks = self.vector_store.load_documents(
                 document_paths = doc_paths,
-                chunk_size     = self.config['documents']['chunk_size'],
-                chunk_overlap  = self.config['documents']['chunk_overlap']
+                chunk_size     = chunk_size,
+                chunk_overlap  = chunk_overlap,
+                tokenizer      = tokenizer,
             )
 
             if not chunks:

@@ -11,14 +11,27 @@ logger = logging.getLogger(__name__)
 class CacheManager:
     """Gerenciar cache de respostas RAG"""
     
-    def __init__(self, cache_db='data/response_cache.db'):
+    DEFAULT_SIMILARITY_THRESHOLD = 0.92
+
+    def __init__(self, cache_db='data/response_cache.db', embedding_model=None,
+                 similarity_threshold=None, embeddings_provider=None):
         """
         Inicializar cache
         
         Args:
-            cache_db: Caminho do banco de cache
+            cache_db:             Caminho do banco de cache
+            embedding_model:      Modelo de embeddings (config.yaml → embeddings.model)
+            similarity_threshold: Similaridade mínima para o cache semântico
+            embeddings_provider:  Função que devolve os embeddings já carregados
+                                  pelo RAGSystem (ou None), para não carregar o
+                                  mesmo modelo duas vezes na memória
         """
         self.cache_db = cache_db
+        self.embedding_model = embedding_model
+        self.similarity_threshold = (
+            self.DEFAULT_SIMILARITY_THRESHOLD if similarity_threshold is None else similarity_threshold
+        )
+        self._embeddings_provider = embeddings_provider
         Path(cache_db).parent.mkdir(parents=True, exist_ok=True)
         self.init_cache()
     
@@ -211,7 +224,18 @@ class CacheManager:
                 'total_cache_hits': 0,
                 'hit_rate': 0
             }
-    def get_semantic(self, question: str, similarity_threshold: float = 0.92,
+    def _get_embeddings(self):
+        """Embeddings do RAGSystem, se houver; senão carrega o modelo configurado."""
+        if not hasattr(self, '_embeddings'):
+            shared = self._embeddings_provider() if self._embeddings_provider else None
+            if shared is not None:
+                self._embeddings = shared
+            else:
+                from src.embeddings.embedding_manager import load_embeddings, DEFAULT_EMBEDDING_MODEL
+                self._embeddings = load_embeddings(self.embedding_model or DEFAULT_EMBEDDING_MODEL)
+        return self._embeddings
+
+    def get_semantic(self, question: str, similarity_threshold: float = None,
                      knowledge_mode: str = '', model_name: str = ''):
         """
         Busca semântica no cache usando embeddings.
@@ -219,24 +243,20 @@ class CacheManager:
         
         Args:
             question:             Pergunta atual
-            similarity_threshold: Similaridade mínima (0-1). 0.92 = muito similar
+            similarity_threshold: Similaridade mínima (0-1); padrão: o do config
         
         Returns:
             Dict com resposta ou None
         """
         try:
             import numpy as np
-            from langchain_huggingface import HuggingFaceEmbeddings
-            
-            # Inicializar embeddings se necessário
-            if not hasattr(self, '_embeddings'):
-                self._embeddings = HuggingFaceEmbeddings(
-                    model_name='sentence-transformers/all-MiniLM-L6-v2',
-                    encode_kwargs={'normalize_embeddings': True}
-                )
-            
+
+            if similarity_threshold is None:
+                similarity_threshold = self.similarity_threshold
+            embeddings = self._get_embeddings()
+
             # Embeddar pergunta atual
-            query_embedding = np.array(self._embeddings.embed_query(question))
+            query_embedding = np.array(embeddings.embed_query(question))
             
             # Buscar todas as perguntas em cache
             conn = sqlite3.connect(self.cache_db)
@@ -259,7 +279,7 @@ class CacheManager:
                 self._question_embeddings = {}
             missing = [r[1] for r in rows if r[1] not in self._question_embeddings]
             if missing:
-                for q, vec in zip(missing, self._embeddings.embed_documents(missing)):
+                for q, vec in zip(missing, embeddings.embed_documents(missing)):
                     self._question_embeddings[q] = np.array(vec)
 
             # Calcular similaridade com cada pergunta em cache

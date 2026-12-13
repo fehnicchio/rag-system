@@ -9,6 +9,16 @@ Rodar:
 
 Abra http://localhost:8000
 """
+
+# ─── Modo offline do Hugging Face ──────────────────────────────────────────────
+# Os modelos (embeddings e reranker) já ficam salvos em cache local após o
+# primeiro download. Isso evita tentativas de rede a cada startup, que travam
+# por até ~1 minuto quando não há internet ou o DNS falha (erro getaddrinfo).
+# Se precisar baixar um modelo NOVO pela primeira vez, comente estas 2 linhas.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
+
 import os
 import json
 import sys
@@ -30,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from src.database.models import RAGDatabase
 from src.cache.cache_manager import CacheManager
-from src.utils import list_documents
+from src.utils import list_documents, load_config
 
 logging.basicConfig(
     level=logging.INFO,
@@ -102,7 +112,13 @@ class AppState:
     def __init__(self):
         self.rag_system = None
         self.db          = RAGDatabase()
-        self.cache       = CacheManager()
+        cfg = load_config()
+        self.cache       = CacheManager(
+            embedding_model=cfg['embeddings']['model'],
+            similarity_threshold=cfg.get('cache', {}).get('similarity_threshold'),
+            # Reaproveita o modelo já carregado pelo RAGSystem
+            embeddings_provider=self._shared_embeddings,
+        )
         self.selected_model  = 'mistral'
         self.knowledge_mode  = 'docs_only'
         self.feedback_submitted = set()
@@ -113,6 +129,11 @@ class AppState:
         # Histórico de conversa (últimas N trocas)
         self.chat_history: list = []
         self.MAX_HISTORY = 6   # últimas 6 trocas (12 mensagens)
+
+    def _shared_embeddings(self):
+        if self.rag_system is not None and hasattr(self.rag_system, "embedding_manager"):
+            return self.rag_system.embedding_manager.get_embeddings()
+        return None
 
 
 state = AppState()

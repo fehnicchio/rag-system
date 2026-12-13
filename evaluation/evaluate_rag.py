@@ -8,6 +8,7 @@ Uso:
     python evaluation/evaluate_rag.py --no-ragas
 """
 
+import os
 import sys
 import json
 import logging
@@ -129,6 +130,7 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
                 "ground_truth":       q["ground_truth"],
                 "answer":             response["answer"],
                 "sources":            response["sources"],
+                "contexts":           response.get("contexts", []),
                 "reference_contexts": q.get("reference_contexts", []),
                 "response_time":      response_time,
                 "error":              False,
@@ -198,107 +200,107 @@ def compute_basic_metrics(results: list[dict]) -> dict:
 
 # ─── Métricas RAGAS ──────────────────────────────────────────────────────────
 
-def compute_ragas_metrics(results: list[dict]) -> dict:
-    """Avaliação avançada com RAGAS usando Ollama local."""
+def compute_ragas_metrics(
+    results: list[dict],
+    llm_model: str = "mistral",
+    max_samples: int = None,
+    ollama_url: str = "http://localhost:11434",
+    embedding_model: str = None,
+) -> dict:
+    """
+    Métricas RAGAS (faithfulness, answer_relevancy, context_precision) com
+    LLM local via Ollama.
+
+    Usa a API atual do ragas (0.4.4+): métricas de ragas.metrics.collections
+    pontuadas uma a uma com ascore(). A versão anterior desta função nunca
+    produziu resultado: importava submódulos de collections como se fossem
+    métricas, passava só 200 caracteres de cada trecho e, no ragas 0.4.3, o
+    próprio import falhava com o langchain-community 0.4.
+
+    O ragas chama o LLM várias vezes por pergunta (~6 com as configurações
+    abaixo). Em CPU, use max_samples para limitar o tempo.
+    """
+    # O ragas envia telemetria de uso por padrão; o sistema é 100% local.
+    os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
     try:
-        from ragas import evaluate
-        from ragas.metrics.collections import faithfulness, answer_relevancy, context_precision
-        from ragas.llms import LangchainLLMWrapper
-        from ragas.embeddings import LangchainEmbeddingsWrapper
-        from langchain_ollama import OllamaLLM, OllamaEmbeddings
-        from datasets import Dataset
-
-        # Filtrar resultados válidos
-        valid = [
-            r for r in results
-            if not r.get("error")
-            and r.get("answer")
-            and r.get("sources")
-        ]
-
-        if not valid:
-            logger.warning("Nenhum resultado válido para RAGAS")
-            return {}
-
-        logger.info(f"Preparando {len(valid)} resultado(s) para RAGAS...")
-
-        # Montar dataset no formato RAGAS
-        data = {
-            "question":     [r["question"]     for r in valid],
-            "answer":       [r["answer"]        for r in valid],
-            "contexts":     [
-                [s.get("content", "") for s in r["sources"]]
-                for r in valid
-            ],
-            "ground_truth": [r["ground_truth"]  for r in valid],
-        }
-
-        dataset = Dataset.from_dict(data)
-
-        # ── Configurar Ollama explicitamente ──────────────────────────────
-        logger.info("Configurando Ollama para RAGAS (sem OpenAI)...")
-        
-        ollama_llm = OllamaLLM(
-            model="mistral",
-            temperature=0,
-            base_url="http://localhost:11434"
-        )
-        ollama_embeddings = OllamaEmbeddings(
-            model="mistral",
-            base_url="http://localhost:11434"
-        )
-
-        llm        = LangchainLLMWrapper(ollama_llm)
-        embeddings = LangchainEmbeddingsWrapper(ollama_embeddings)
-
-        # ── Configurar métricas para usar Ollama ──────────────────────────
-        faithfulness.llm        = llm
-        faithfulness.embeddings = embeddings
-
-        answer_relevancy.llm        = llm
-        answer_relevancy.embeddings = embeddings
-
-        context_precision.llm        = llm
-        context_precision.embeddings = embeddings
-
-        logger.info(f"Executando RAGAS em {len(valid)} resultado(s)...")
-        logger.info("(Isso pode demorar 10-30 min dependendo da máquina)")
-
-        result = evaluate(
-            dataset,
-            metrics=[
-                faithfulness,
-                answer_relevancy,
-                context_precision,
-            ],
-            llm=llm,
-            embeddings=embeddings,
-            raise_exceptions=False,
-        )
-
-        output = {}
-        
-        for metric_name in ["faithfulness", "answer_relevancy", "context_precision"]:
-            if metric_name in result:
-                val = result[metric_name]
-                output[metric_name] = round(float(val), 4)
-
-        if not output:
-            logger.warning("RAGAS retornou métricas vazias mesmo com Ollama configurado")
-            logger.warning("Verifique se Ollama está rodando: curl http://localhost:11434")
-            return {}
-
-        logger.info(f"✅ RAGAS concluído: {output}")
-        return output
-
+        import asyncio
+        from openai import AsyncOpenAI
+        from ragas.llms import llm_factory
+        from ragas.embeddings import HuggingFaceEmbeddings as RagasHFEmbeddings
+        from ragas.metrics.collections import Faithfulness, AnswerRelevancy, ContextPrecision
     except ImportError as e:
-        logger.error(f"RAGAS não instalado: {e}")
-        logger.error("Execute: pip install ragas")
+        logger.error(f"RAGAS indisponível: {e}")
+        logger.error("Execute: pip install -U 'ragas>=0.4.4'")
         return {}
+
+    valid = [r for r in results if not r.get("error") and r.get("answer") and r.get("sources")]
+    if max_samples:
+        valid = valid[:max_samples]
+    if not valid:
+        logger.warning("Nenhum resultado válido para RAGAS")
+        return {}
+
+    try:
+        from src.embeddings.embedding_manager import DEFAULT_EMBEDDING_MODEL
+        # Ollama expõe uma API compatível com a da OpenAI em /v1 (sem chave real)
+        client = AsyncOpenAI(base_url=f"{ollama_url}/v1", api_key="ollama")
+        llm = llm_factory(llm_model, client=client, temperature=0)
+        embeddings = RagasHFEmbeddings(model=embedding_model or DEFAULT_EMBEDDING_MODEL)
     except Exception as e:
-        logger.error(f"Erro no RAGAS: {e}")
-        logger.error("Verifique se Ollama está rodando e o modelo mistral está instalado")
+        logger.error(f"Erro ao configurar o RAGAS: {e}")
         return {}
+
+    metrics = {
+        "faithfulness":      Faithfulness(llm=llm),
+        # strictness=1: uma pergunta gerada por resposta (padrão 3) — 3× menos
+        # chamadas ao LLM, importante em CPU
+        "answer_relevancy":  AnswerRelevancy(llm=llm, embeddings=embeddings, strictness=1),
+        "context_precision": ContextPrecision(llm=llm),
+    }
+
+    def contexts_of(r):
+        # Texto completo dos trechos; resultados antigos só têm a prévia
+        return r.get("contexts") or [s.get("content", "") for s in r["sources"]]
+
+    def kwargs_for(name, r):
+        if name == "faithfulness":
+            return dict(user_input=r["question"], response=r["answer"], retrieved_contexts=contexts_of(r))
+        if name == "answer_relevancy":
+            return dict(user_input=r["question"], response=r["answer"])
+        return dict(user_input=r["question"], reference=r["ground_truth"], retrieved_contexts=contexts_of(r))
+
+    async def score_all():
+        scores = {name: [] for name in metrics}
+        failures = {name: 0 for name in metrics}
+        for i, r in enumerate(valid, 1):
+            logger.info(f"  RAGAS [{i}/{len(valid)}] {r['question'][:60]}...")
+            for name, metric in metrics.items():
+                try:
+                    result = await metric.ascore(**kwargs_for(name, r))
+                    if result.value is not None:
+                        scores[name].append(float(result.value))
+                except Exception as e:
+                    failures[name] += 1
+                    logger.warning(f"    {name} falhou: {e}")
+        return scores, failures
+
+    logger.info(f"Executando RAGAS em {len(valid)} resultado(s) com {llm_model}...")
+    scores, failures = asyncio.run(score_all())
+
+    output = {
+        name: round(sum(vals) / len(vals), 4)
+        for name, vals in scores.items() if vals
+    }
+    output["ragas_samples"] = len(valid)
+    if any(failures.values()):
+        output["ragas_failures"] = failures
+    if len(output) <= 2:  # nenhuma métrica calculada
+        logger.error(f"RAGAS não calculou nenhuma métrica (falhas: {failures}). "
+                     f"Verifique se o Ollama está rodando: curl {ollama_url}")
+        return {}
+
+    logger.info(f"✅ RAGAS concluído: {output}")
+    return output
 
 
 # ─── Relatório ────────────────────────────────────────────────────────────────
@@ -382,6 +384,8 @@ def main():
     parser = argparse.ArgumentParser(description="Avaliação do RAG com Amnesty QA")
     parser.add_argument("--samples",  type=int, default=None,
                         help="Número de amostras (padrão: todas as 20)")
+    parser.add_argument("--ragas-samples", type=int, default=10,
+                        help="Quantas respostas avaliar com RAGAS (padrão: 10; ~6 chamadas ao LLM cada)")
     parser.add_argument("--no-ragas", action="store_true",
                         help="Pular métricas RAGAS (mais rápido)")
     parser.add_argument("--skip-build", action="store_true",
@@ -437,7 +441,10 @@ def main():
     ragas_metrics = {}
     if not args.no_ragas:
         logger.info("Executando RAGAS (avaliação avançada)...")
-        ragas_metrics = compute_ragas_metrics(results)
+        ragas_metrics = compute_ragas_metrics(
+            results, llm_model=getattr(rag, "model_name", "mistral"),
+            max_samples=args.ragas_samples,
+        )
 
     # 7. Montar relatório
     report = {
@@ -446,7 +453,7 @@ def main():
             "dataset":       "explodinggradients/amnesty_qa english_v3",
             "total_samples": len(questions),
             "model":         getattr(rag, "model_name", "unknown"),
-            "ragas_used":    not args.no_ragas,
+            "ragas_used":    bool(ragas_metrics),
         },
         "basic_metrics":  basic_metrics,
         "ragas_metrics":  ragas_metrics,

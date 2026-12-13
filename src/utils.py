@@ -29,14 +29,6 @@ def load_config(config_path='config/config.yaml'):
         logger.error(f"❌ Erro ao carregar config: {e}")
         raise
 
-def get_api_key(key_name='OPENAI_API_KEY'):
-    """Obter chave de API do .env"""
-    api_key = os.getenv(key_name)
-    if not api_key:
-        raise ValueError(f"⚠️ {key_name} não encontrada em .env")
-    logger.info(f"✅ {key_name} carregada com sucesso")
-    return api_key
-
 def ensure_directories_exist(config):
     """Garantir que diretórios existem"""
     paths = config.get('paths', {})

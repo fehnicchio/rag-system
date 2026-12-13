@@ -21,22 +21,34 @@ class DocumentReranker:
       2. Cross-Encoder (lento, preciso) reordena esse pool
     """
 
-    # Modelo padrão: leve, bom equilíbrio entre velocidade e precisão.
-    # Alternativas mais precisas (porém mais lentas):
-    #   'cross-encoder/ms-marco-MiniLM-L-12-v2'
-    #   'cross-encoder/ms-marco-electra-base'
-    DEFAULT_MODEL = 'cross-encoder/ms-marco-MiniLM-L-6-v2'
+    # Modelo padrão (o valor efetivo vem de config/config.yaml → reranker.model).
+    # Multilíngue, treinado no mMARCO (MS MARCO traduzido, inclui português).
+    # O anterior, 'cross-encoder/ms-marco-MiniLM-L-6-v2', só entende inglês.
+    DEFAULT_MODEL = 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1'
+
+    # Score mínimo para aceitar um documento como relevante. No cross-encoder
+    # o score é um logit (sem faixa fixa); no fallback é similaridade de
+    # cosseno (0–1). As escalas são diferentes, por isso há dois valores.
+    MIN_RELEVANCE_SCORE = 0.10
+    FALLBACK_MIN_SCORE  = 0.30
 
     # Limite de entrada do modelo, em tokens (não caracteres).
     MAX_LENGTH_TOKENS = 512
 
-    def __init__(self, model_name: str = DEFAULT_MODEL):
+    def __init__(self, model_name: str = DEFAULT_MODEL, min_score: float = None,
+                 fallback_embeddings=None):
         """
         Inicializar o Cross-Encoder.
 
         Args:
-            model_name: modelo HuggingFace cross-encoder a usar
+            model_name:          modelo HuggingFace cross-encoder a usar
+            min_score:           score mínimo do cross-encoder (logit)
+            fallback_embeddings: embeddings já carregados, usados se o
+                                 cross-encoder não puder ser carregado
         """
+        self.min_score = self.MIN_RELEVANCE_SCORE if min_score is None else min_score
+        self._fallback_embeddings = fallback_embeddings
+        self._last_used_fallback = False
         try:
             from sentence_transformers import CrossEncoder
             logger.info(f"Carregando Cross-Encoder: {model_name}")
@@ -59,20 +71,17 @@ class DocumentReranker:
             self._init_fallback()
 
     def _init_fallback(self):
-        """Fallback: bi-encoder com all-MiniLM-L6-v2."""
-        from langchain_huggingface import HuggingFaceEmbeddings
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name='sentence-transformers/all-MiniLM-L6-v2',
-            encode_kwargs={'normalize_embeddings': True}
-        )
-        logger.info("✅ Fallback bi-encoder carregado")
+        """Fallback: similaridade de cosseno com o modelo de embeddings do sistema."""
+        if self._fallback_embeddings is not None:
+            self.embeddings = self._fallback_embeddings
+        else:
+            from src.embeddings.embedding_manager import load_embeddings
+            self.embeddings = load_embeddings()
+        logger.info("✅ Fallback bi-encoder pronto")
 
     # ─────────────────────────────────────────────────────────────────────────
     # API pública
     # ─────────────────────────────────────────────────────────────────────────
-
-    # Score mínimo para aceitar um documento como relevante
-    MIN_RELEVANCE_SCORE = 0.10
 
     def rerank(self, query: str, documents: list, top_k: int = 3) -> list:
         if not documents:
@@ -80,20 +89,21 @@ class DocumentReranker:
 
         scored = self.rerank_with_scores(query, documents, top_k=top_k)
 
-        # Filtrar docs abaixo do score mínimo
-        filtered = [(doc, score) for doc, score in scored if score >= self.MIN_RELEVANCE_SCORE]
+        # Filtrar docs abaixo do score mínimo (na escala de quem pontuou)
+        threshold = self.FALLBACK_MIN_SCORE if self._last_used_fallback else self.min_score
+        filtered = [(doc, score) for doc, score in scored if score >= threshold]
 
         if not filtered:
             # Nenhum doc passou no threshold — retorna o melhor disponível
             logger.warning(
-                f"⚠️  Nenhum doc acima de {self.MIN_RELEVANCE_SCORE:.2f}. "
+                f"⚠️  Nenhum doc acima de {threshold:.2f}. "
                 f"Melhor score: {scored[0][1]:.4f} — usando mesmo assim."
             )
             filtered = scored[:1]
 
         logger.info(
             f"✅ Filtro de relevância: {len(filtered)}/{len(scored)} docs aceitos "
-            f"(threshold={self.MIN_RELEVANCE_SCORE:.2f})"
+            f"(threshold={threshold:.2f})"
         )
 
         return [doc for doc, _score in filtered]
@@ -114,6 +124,7 @@ class DocumentReranker:
             return []
 
         logger.info(f"Re-ranking {len(documents)} documentos → top {top_k}...")
+        self._last_used_fallback = False
 
         if self._use_cross_encoder:
             scored = self._cross_encoder_scores(query, documents)
@@ -159,22 +170,21 @@ class DocumentReranker:
 
     def _biencoder_scores(self, query: str, documents: list) -> list:
         """
-        Fallback: similaridade cosseno entre embeddings (menos preciso).
-        Usado quando sentence-transformers não está disponível.
+        Fallback: similaridade de cosseno entre embeddings (menos preciso).
+        Usado quando o cross-encoder não carregou ou falhou nesta consulta.
         """
+        if not hasattr(self, 'embeddings'):
+            # O cross-encoder carregou mas falhou agora: antes, self.embeddings
+            # não existia aqui e o fallback quebrava com AttributeError.
+            if self._fallback_embeddings is not None:
+                self.embeddings = self._fallback_embeddings
+            else:
+                from src.embeddings.embedding_manager import load_embeddings
+                self.embeddings = load_embeddings()
+        self._last_used_fallback = True
         query_emb = np.array(self.embeddings.embed_query(query))
-        scored = []
-        for doc in documents:
-            content = doc.page_content
-            if len(content) > 1000:
-                beginning = content[:400]
-                middle = content[len(content) // 2: len(content) // 2 + 400]
-                end = content[-200:]
-                content = f"{beginning}\n...\n{middle}\n...\n{end}"
-            doc_emb = np.array(self.embeddings.embed_query(content))
-            score = float(np.dot(query_emb, doc_emb))
-            scored.append((doc, score))
-        return scored
+        doc_embs  = np.array(self.embeddings.embed_documents([d.page_content for d in documents]))
+        return [(doc, float(np.dot(query_emb, emb))) for doc, emb in zip(documents, doc_embs)]
 
 
 # ─── Teste standalone ─────────────────────────────────────────────────────────

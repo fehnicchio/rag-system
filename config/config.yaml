@@ -1,14 +1,30 @@
 # config/config.yaml
 
 embeddings:
-  model: sentence-transformers/all-MiniLM-L6-v2
+  # Multilíngue (50+ idiomas, inclui português). Gera vetores de 384 dimensões
+  # e lê no máximo 128 tokens por trecho — por isso os chunks abaixo são curtos.
+  # Ao trocar o modelo, o índice FAISS é reconstruído automaticamente.
+  model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
   device: cpu  # ou 'cuda' se tiver GPU
+
+reranker:
+  # Cross-encoder treinado no mMARCO (MS MARCO traduzido, inclui português)
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  # Score mínimo (logit) para um trecho ser aceito. Depende do modelo:
+  # calibre com `python evaluation/check_models.py`.
+  min_score: 0.10
 
 retrieval:
   vector_store: faiss
   pool_size: 40  # candidatos que o FAISS entrega ao reranker (recall)
-  k: 3  # documentos finais após o reranker (precisão)
-  similarity_threshold: 0.5
+  k: 4  # trechos finais após o reranker (precisão); 4 × ~120 tokens de contexto
+
+cache:
+  # Similaridade mínima (0–1) para reaproveitar a resposta de uma pergunta
+  # parecida. Depende do modelo de embeddings: calibre com check_models.py.
+  # 0.96: no check_models.py, perguntas DIFERENTES chegaram a 0.939 com este
+  # modelo. Abaixo disso o cache poderia devolver a resposta de outra pergunta.
+  similarity_threshold: 0.96
 
 generation:
   # O modelo Ollama é escolhido em runtime (server.py / frontend)
@@ -21,8 +37,14 @@ documents:
     - txt
     - docx
     - md
-  chunk_size: 800
-  chunk_overlap: 100
+  # Chunks medidos em tokens do modelo de embeddings, que lê no máximo 128
+  # (120 + tokens especiais + margem). Medir em caracteres não bastava: com
+  # 450 caracteres, ~19% dos chunks passavam de 128 tokens e eram truncados.
+  chunk_tokens: 120
+  chunk_overlap_tokens: 20
+  # Usado só se o tokenizador não puder ser carregado (em caracteres)
+  chunk_size: 380
+  chunk_overlap: 60
 
 paths:
   documents: data/documents

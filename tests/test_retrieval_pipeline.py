@@ -340,3 +340,185 @@ def test_cache_separates_models(tmp_path):
     assert cache.get_semantic("o que é RAG", knowledge_mode="docs_only", model_name="qwen3:8b") is None
     assert cache.get_semantic("o que é RAG", knowledge_mode="docs_only",
                               model_name="mistral")["answer"] == "do mistral"
+
+
+# ── 12. Troca de modelo de embeddings ─────────────────────────────────────────
+
+def test_config_uses_multilingual_models():
+    from src.utils import load_config
+    from src.embeddings.embedding_manager import DEFAULT_EMBEDDING_MODEL
+    cfg = load_config(str(Path(__file__).parent.parent / "config" / "config.yaml"))
+    assert cfg["embeddings"]["model"] == DEFAULT_EMBEDDING_MODEL
+    assert "multilingual" in cfg["embeddings"]["model"]
+    assert cfg["reranker"]["model"] == DocumentReranker.DEFAULT_MODEL
+    # 128 tokens no modelo de embeddings: chunks precisam ser curtos
+    assert cfg["documents"]["chunk_size"] <= 500
+
+
+def test_index_records_embedding_model(tmp_path):
+    from src.retrieval.vector_store import IndexOutdatedError
+    emb, path = FakeEmbeddings(size=8), str(tmp_path / "idx")
+    VectorStore(emb, index_path=path, embedding_model="modelo-a").build_index(
+        [Document(page_content="chunk")], save=True)
+
+    VectorStore(emb, index_path=path, embedding_model="modelo-a").load_index()  # mesmo modelo: ok
+    with pytest.raises(IndexOutdatedError):
+        VectorStore(emb, index_path=path, embedding_model="modelo-b").load_index()
+
+
+def test_index_without_metadata_is_outdated(tmp_path):
+    """Índices criados antes desta versão (sem index_meta.json) são reconstruídos."""
+    from src.retrieval.vector_store import IndexOutdatedError
+    emb, path = FakeEmbeddings(size=8), tmp_path / "idx"
+    VectorStore(emb, index_path=str(path)).build_index([Document(page_content="chunk")], save=True)
+    (path / VectorStore.META_FILE).unlink()
+
+    with pytest.raises(IndexOutdatedError):
+        VectorStore(emb, index_path=str(path), embedding_model="novo").load_index()
+
+
+def test_outdated_index_marks_system_not_ready(tmp_path):
+    emb, path = FakeEmbeddings(size=8), str(tmp_path / "idx")
+    VectorStore(emb, index_path=path, embedding_model="antigo").build_index(
+        [Document(page_content="chunk")], save=True)
+
+    rag = RAGSystem.__new__(RAGSystem)
+    rag.config = {"paths": {"faiss_index": path}, "embeddings": {"model": "novo"}}
+    rag.embedding_manager = type("EM", (), {"get_embeddings": lambda self: emb})()
+    rag._init_vector_store()
+    assert rag.retriever_ready is False  # server.py reconstrói no startup
+
+
+# ── 13. Reranker configurável e fallback ──────────────────────────────────────
+
+class _FailingCrossEncoder:
+    def predict(self, pairs):
+        raise RuntimeError("falhou nesta consulta")
+
+
+class _UnitEmbeddings:
+    def embed_query(self, t):
+        return [1.0, 0.0]
+
+    def embed_documents(self, ts):
+        return [[0.9, 0.1] if "cacau" in t else [0.0, 1.0] for t in ts]
+
+
+def test_reranker_runtime_fallback_uses_shared_embeddings():
+    """Antes: AttributeError (self.embeddings não existia quando o cross-encoder falhava)."""
+    r = DocumentReranker.__new__(DocumentReranker)
+    r.model, r._use_cross_encoder = _FailingCrossEncoder(), True
+    r.min_score, r._last_used_fallback = 5.0, False   # logit alto: descartaria tudo
+    r._fallback_embeddings = _UnitEmbeddings()
+    docs = [Document(page_content="cacau na Bahia", metadata={"source": "a"}),
+            Document(page_content="outra coisa", metadata={"source": "b"})]
+
+    result = r.rerank("cacau", docs, top_k=2)
+    # Fallback usa o limiar de cosseno, não o de logit
+    assert [d.page_content for d in result] == ["cacau na Bahia"]
+
+
+def test_reranker_min_score_from_config():
+    r = DocumentReranker.__new__(DocumentReranker)
+    r._use_cross_encoder, r._last_used_fallback = True, False
+    r.min_score = 2.0
+
+    class _CE:
+        def predict(self, pairs):
+            return np.array([3.0, 1.0])
+    r.model = _CE()
+    docs = [Document(page_content="a", metadata={}), Document(page_content="b", metadata={})]
+    assert [d.page_content for d in r.rerank("q", docs, top_k=2)] == ["a"]
+
+
+# ── 14. Cache semântico compartilha o modelo do sistema ───────────────────────
+
+def test_semantic_cache_uses_shared_embeddings(tmp_path):
+    from src.cache.cache_manager import CacheManager
+    shared = _CountingEmbeddings()
+    cache = CacheManager(cache_db=str(tmp_path / "c.db"), similarity_threshold=0.99,
+                         embeddings_provider=lambda: shared)
+    cache.set(question="O que é RAG?", answer="r", sources=[])
+
+    assert cache.get_semantic("o que é rag")["answer"] == "r"
+    assert cache._get_embeddings() is shared   # não carregou outro modelo
+    assert shared.calls > 0
+
+
+# ── 15. Prompt de extração e contextos completos ──────────────────────────────
+
+def test_concise_prompt_is_extractive():
+    from src.generation.llm_chain import PROMPTS
+    p = PROMPTS["concise"]
+    assert "exact span" in p and "No full sentences" in p
+    assert "{context}" in p and "{question}" in p
+
+
+def test_query_returns_full_contexts(chain):
+    long_text = "x" * 450
+    chain.retriever = type("R", (), {"invoke": lambda self, q: [
+        Document(page_content=long_text, metadata={"source": "s"})]})()
+    result = chain.query("pergunta")
+    assert result["contexts"] == [long_text]          # completo
+    assert len(result["sources"][0]["content"]) == 200  # prévia continua curta
+
+
+# ── 16. Chunking por tokens ───────────────────────────────────────────────────
+
+class _WordTokenizer:
+    """Tokenizador falso: 1 token por palavra."""
+    def tokenize(self, text):
+        return text.split()
+
+
+def test_token_chunking_respects_limit(tmp_path):
+    path = tmp_path / "doc.txt"
+    # Palavras longas: em caracteres os chunks seriam poucos, em tokens não
+    path.write_text(("palavra " * 30 + "\n\n") * 20, encoding="utf-8")
+
+    chunks = VectorStore(FakeEmbeddings(size=8)).load_documents(
+        [str(path)], chunk_size=50, chunk_overlap=10, tokenizer=_WordTokenizer())
+
+    assert chunks
+    assert max(len(c.page_content.split()) for c in chunks) <= 50
+
+
+def test_config_chunk_tokens_fit_embedding_limit():
+    from src.utils import load_config
+    cfg = load_config(str(Path(__file__).parent.parent / "config" / "config.yaml"))
+    docs = cfg["documents"]
+    # 128 tokens no modelo, menos os 2 especiais ([CLS]/[SEP]) e margem
+    assert docs["chunk_tokens"] <= 124
+    assert docs["chunk_overlap_tokens"] < docs["chunk_tokens"]
+    assert cfg["cache"]["similarity_threshold"] >= 0.96
+
+
+def test_build_uses_tokenizer_and_token_config(tmp_path):
+    captured = {}
+
+    class _VS:
+        def load_documents(self, document_paths, chunk_size, chunk_overlap, tokenizer=None):
+            captured.update(chunk_size=chunk_size, chunk_overlap=chunk_overlap, tokenizer=tokenizer)
+            return []
+
+    (tmp_path / "a.txt").write_text("texto", encoding="utf-8")
+    tok = _WordTokenizer()
+    rag = RAGSystem.__new__(RAGSystem)
+    rag.config = {"paths": {"documents": str(tmp_path)},
+                  "documents": {"chunk_tokens": 120, "chunk_overlap_tokens": 20,
+                                "chunk_size": 380, "chunk_overlap": 60}}
+    rag.embedding_manager = type("EM", (), {"get_tokenizer": lambda self: tok})()
+    rag.vector_store = _VS()
+
+    rag.build_knowledge_base()
+    assert captured == {"chunk_size": 120, "chunk_overlap": 20, "tokenizer": tok}
+
+
+def test_index_outdated_when_chunking_changes(tmp_path):
+    from src.retrieval.vector_store import IndexOutdatedError
+    emb, path = FakeEmbeddings(size=8), str(tmp_path / "idx")
+    VectorStore(emb, index_path=path, embedding_model="m", chunking="450 chars").build_index(
+        [Document(page_content="chunk")], save=True)
+
+    with pytest.raises(IndexOutdatedError):
+        VectorStore(emb, index_path=path, embedding_model="m", chunking="120/20 tokens").load_index()

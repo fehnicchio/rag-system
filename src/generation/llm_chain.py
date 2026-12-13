@@ -46,11 +46,23 @@ QUESTION:
 
 ANSWER:""",
 
-    'concise': """You are a precise document analysis assistant.
-Answer the question with the shortest possible accurate answer.
-Answer in the same language as the question.
-If it's a factual question (who, what, when, where), answer with just the fact.
-No explanations unless asked.
+    # Extração curta, no estilo do SQuAD: a resposta é o trecho exato do
+    # contexto. Usado pela avaliação; antes o modelo respondia com frases
+    # inteiras ("The Duchy of Normandy was founded in 911.") e perdia F1/EM
+    # mesmo acertando o fato.
+    'concise': """You extract answers from documents.
+
+Reply with the shortest exact span copied from the CONTEXT that answers the QUESTION.
+- Copy the words exactly as they appear in the context. Do not rephrase.
+- Usually 1 to 5 words: a name, date, number, place or short phrase.
+- No full sentences, no explanations, no parentheses, no final period.
+- If the context does not contain the answer, reply exactly: unanswerable
+
+Examples of the expected format:
+QUESTION: In what year was the company founded?
+ANSWER: 1998
+QUESTION: Who wrote the report?
+ANSWER: Maria Souza
 
 CONTEXT:
 {context}
@@ -58,7 +70,7 @@ CONTEXT:
 QUESTION:
 {question}
 
-ANSWER (be brief):""",
+ANSWER:""",
 }
 
 
@@ -237,7 +249,8 @@ class RAGChain:
             chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
 
         Returns:
-            {"answer": str, "sources": list[dict], "error": bool, "timings": dict}
+            {"answer": str, "sources": list[dict], "contexts": list[str],
+             "error": bool, "timings": dict}
             Com error=True, "answer" traz a mensagem de erro — não deve ir
             para cache nem para o histórico.
         """
@@ -257,10 +270,13 @@ class RAGChain:
             logger.info(f"⏱ retrieval={timings['retrieval_sec']}s | geração={timings['generation_sec']}s")
 
             return {
-                "answer":  answer,
-                "sources": self._format_sources(docs),
-                "error":   False,
-                "timings": timings,
+                "answer":   answer,
+                "sources":  self._format_sources(docs),
+                # Texto completo dos trechos usados (sources traz só uma prévia
+                # de 200 caracteres) — usado pela avaliação RAGAS.
+                "contexts": [doc.page_content for doc in docs],
+                "error":    False,
+                "timings":  timings,
             }
 
         except Exception as e:

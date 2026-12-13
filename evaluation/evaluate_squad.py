@@ -270,6 +270,7 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
                 "all_answers":   q.get("all_answers", []),
                 "answer":        response["answer"],
                 "sources":       response["sources"],
+                "contexts":      response.get("contexts", []),
                 "response_time": response_time,
                 "title":         q.get("title", ""),
                 "error":         False,
@@ -382,6 +383,8 @@ def main():
     parser.add_argument("--topic",       type=str,   default="general",
                         choices=list(TOPICS.keys()),
                         help="Filtrar por tópico")
+    parser.add_argument("--ragas-samples", type=int, default=10,
+                        help="Quantas respostas avaliar com RAGAS (padrão: 10; ~6 chamadas ao LLM cada)")
     parser.add_argument("--no-ragas",    action="store_true",
                         help="Pular métricas RAGAS")
     parser.add_argument("--skip-build",  action="store_true",
@@ -446,7 +449,9 @@ def main():
         sys.path.insert(0, str(Path(__file__).parent))
         try:
             from evaluate_rag import compute_ragas_metrics
-            ragas_metrics = compute_ragas_metrics(results)
+            ragas_metrics = compute_ragas_metrics(
+                results, llm_model=args.model, max_samples=args.ragas_samples,
+            )
         except Exception as e:
             logger.error(f"RAGAS falhou: {e}")
 
@@ -458,7 +463,7 @@ def main():
             "topic":         args.topic,
             "total_samples": len(questions),
             "model":         getattr(rag, "model_name", "unknown"),
-            "ragas_used":    not args.no_ragas,
+            "ragas_used":    bool(ragas_metrics),
         },
         "squad_metrics":  squad_metrics,
         "ragas_metrics":  ragas_metrics,
