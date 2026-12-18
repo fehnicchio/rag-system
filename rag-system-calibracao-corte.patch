@@ -1,0 +1,536 @@
+diff --git a/README.md b/README.md
+index b46941b..cf44c60 100644
+--- a/README.md
++++ b/README.md
+@@ -298,6 +298,31 @@ python evaluation/evaluate_squad.py --samples 50 --model mistral --ragas-samples
+ O RAGAS chama o LLM cerca de seis vezes por resposta avaliada; em CPU, limite
+ a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
+ 
++### Calibrar o corte do reranker
++
++Quando nenhum trecho recuperado atinge `reranker.min_score`, o sistema responde
++"não encontrei" sem chamar o LLM. O corte serve para barrar perguntas fora do
++assunto dos documentos. Para perguntas do mesmo assunto, o LLM decide se há
++resposta, porque a nota do reranker não separa bem esses dois casos: as
++perguntas sem resposta do SQuAD 2.0 recebem notas parecidas com as que têm
++resposta.
++
++```bash
++# 1. Rodada com o corte desligado, incluindo 12 perguntas fora do assunto
++python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 \
++    --off-topic 12 --min-score -100 --no-ragas
++
++# 2. Simula vários cortes sobre essa rodada, sem chamar o LLM de novo
++python evaluation/calibrate_threshold.py evaluation/squad_<data>.json
++```
++
++O script mostra a nota do reranker por tipo de pergunta e, para cada corte, o
++EM, as recusas indevidas e quantas perguntas sem resposta e fora do assunto
++foram recusadas. Ele recomenda o maior corte que não recusa nenhuma pergunta
++com resposta a mais do que a rodada sem corte (ajustável com `--tolerance`).
++A nota do reranker não depende do LLM, então uma rodada com um modelo serve
++para os dois.
++
+ ## Testes
+ 
+ ```bash
+diff --git a/config/config.yaml b/config/config.yaml
+index bd75ee8..606c71a 100644
+--- a/config/config.yaml
++++ b/config/config.yaml
+@@ -10,8 +10,11 @@ embeddings:
+ reranker:
+   # Cross-encoder treinado no mMARCO (MS MARCO traduzido, inclui português)
+   model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+-  # Score mínimo (logit) para um trecho ser aceito. Depende do modelo:
+-  # calibre com `python evaluation/check_models.py`.
++  # Score mínimo (logit) para um trecho ser aceito. Abaixo dele em todos os
++  # trechos, o sistema responde "não encontrei" sem chamar o LLM. A ideia é
++  # barrar perguntas fora do assunto dos documentos; perguntas do mesmo
++  # assunto ficam para o LLM decidir. Depende do modelo: calibre com
++  # `python evaluation/calibrate_threshold.py` (ver README, Avaliação).
+   min_score: 0.10
+ 
+ retrieval:
+diff --git a/evaluation/calibrate_threshold.py b/evaluation/calibrate_threshold.py
+new file mode 100644
+index 0000000..b99a782
+--- /dev/null
++++ b/evaluation/calibrate_threshold.py
+@@ -0,0 +1,170 @@
++# evaluation/calibrate_threshold.py
++"""
++Calibra o corte do reranker (reranker.min_score em config/config.yaml).
++
++Quando nenhum trecho passa do corte, o sistema responde "não encontrei" sem
++chamar o LLM. Um corte alto demais recusa perguntas que tinham resposta; um
++corte baixo demais deixa passar perguntas que não têm nada a ver com os
++documentos. Este script simula vários cortes sobre uma rodada já feita e
++mostra o efeito de cada um, sem rodar o LLM de novo.
++
++1. Rode a avaliação com o corte desligado, para ter a resposta do LLM em
++   todas as perguntas e a nota do reranker de cada uma:
++
++     python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 \\
++         --off-topic 12 --min-score -100 --no-ragas
++
++2. Simule os cortes:
++
++     python evaluation/calibrate_threshold.py evaluation/squad_<data>.json
++
++Critério da recomendação: o maior corte que não aumenta as recusas indevidas
++(perguntas que tinham resposta) em mais que --tolerance em relação a não ter
++corte nenhum. Quanto maior o corte, mais perguntas fora do assunto ele barra.
++"""
++
++import sys
++import json
++import argparse
++import statistics
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).parent))
++
++from evaluate_squad import (  # noqa: E402
++    OFF_TOPIC_TITLE, compute_exact_match, compute_f1_score, is_no_answer,
++)
++
++REFUSAL = "unanswerable"
++
++
++def load_results(paths: list[str]) -> tuple[list[dict], float | None]:
++    """Junta os resultados de um ou mais JSONs; devolve também o corte usado."""
++    results, used = [], []
++    for p in paths:
++        report = json.loads(Path(p).read_text(encoding="utf-8"))
++        used.append(report.get("metadata", {}).get("min_score"))
++        for r in report.get("results", []):
++            if r.get("error"):
++                continue
++            if r.get("top_score") is None:
++                continue  # rodada antiga, sem a nota do reranker
++            results.append(r)
++    known = [u for u in used if u is not None]
++    return results, (max(known) if known else None)
++
++
++def kind(r: dict) -> str:
++    if any(r.get("all_answers") or []):
++        return "answerable"
++    return "off_topic" if r.get("title") == OFF_TOPIC_TITLE else "unanswerable"
++
++
++def simulate(results: list[dict], threshold: float) -> dict:
++    """Métricas se o corte fosse `threshold` (abaixo dele: recusa sem LLM)."""
++    buckets = {"answerable": [], "unanswerable": [], "off_topic": []}
++    ans_f1, refusals = [], []
++    for r in results:
++        gts = r.get("all_answers") or []
++        answer = REFUSAL if r["top_score"] < threshold else r.get("answer", "")
++        em = compute_exact_match(answer, gts)
++        buckets[kind(r)].append(em)
++        if kind(r) == "answerable":
++            ans_f1.append(compute_f1_score(answer, gts))
++            refusals.append(1.0 if is_no_answer(answer) else 0.0)
++
++    def avg(xs):
++        return sum(xs) / len(xs) if xs else None
++
++    every = [em for b in buckets.values() for em in b]
++    return {
++        "threshold":          threshold,
++        "exact_match":        avg(every),
++        "has_ans_em":         avg(buckets["answerable"]),
++        "has_ans_f1":         avg(ans_f1),
++        "false_refusal_rate": avg(refusals),
++        "no_ans_accuracy":    avg(buckets["unanswerable"]),
++        "off_topic_accuracy": avg(buckets["off_topic"]),
++    }
++
++
++def candidate_thresholds(results: list[dict], floor: float | None) -> list[float]:
++    """
++    Cortes que mudam o resultado: um logo abaixo de cada nota observada.
++    Abaixo do corte usado na rodada não dá para simular (as perguntas
++    barradas não têm resposta do LLM), então esses ficam de fora.
++    """
++    scores = sorted({round(r["top_score"], 4) for r in results})
++    cuts = [scores[0] - 1.0] + [
++        round((a + b) / 2, 3) for a, b in zip(scores, scores[1:])
++    ] + [scores[-1] + 0.001]
++    if floor is not None:
++        cuts = [c for c in cuts if c >= floor] or [floor]
++    return cuts
++
++
++def recommend(rows: list[dict], tolerance: float) -> dict:
++    """Maior corte cujas recusas indevidas não sobem mais que `tolerance`."""
++    base = rows[0]["false_refusal_rate"] or 0.0
++    ok = [r for r in rows if (r["false_refusal_rate"] or 0.0) <= base + tolerance + 1e-9]
++    return max(ok, key=lambda r: r["threshold"])
++
++
++def describe(values: list[float]) -> str:
++    if not values:
++        return "—"
++    return (f"mín {min(values):7.2f} | mediana {statistics.median(values):7.2f} "
++            f"| máx {max(values):7.2f}  ({len(values)})")
++
++
++def pct(x):
++    return "   —  " if x is None else f"{x:6.1%}"
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Calibra reranker.min_score")
++    parser.add_argument("reports", nargs="+", help="JSON(s) gerados por evaluate_squad.py")
++    parser.add_argument("--tolerance", type=float, default=0.0,
++                        help="Aumento aceito nas recusas indevidas (padrão: 0 = nenhuma a mais; "
++                             "0.02 = 2 pontos)")
++    args = parser.parse_args()
++
++    results, used = load_results(args.reports)
++    if not results:
++        sys.exit("Nenhum resultado com 'top_score'. Rode evaluate_squad.py com esta versão.")
++
++    by_kind = {k: [r["top_score"] for r in results if kind(r) == k]
++               for k in ("answerable", "unanswerable", "off_topic")}
++    print("\nNota do reranker (maior score por pergunta)")
++    print(f"  Com resposta       {describe(by_kind['answerable'])}")
++    print(f"  Sem resposta       {describe(by_kind['unanswerable'])}")
++    print(f"  Fora do assunto    {describe(by_kind['off_topic'])}")
++
++    if used is not None and used > min(r["top_score"] for r in results):
++        print(f"\nAviso: a rodada usou min_score={used}. Perguntas abaixo disso já foram "
++              f"recusadas sem LLM, então só dá para simular cortes a partir de {used}. "
++              f"Para a curva completa, rode com --min-score -100.")
++
++    rows = [simulate(results, t) for t in candidate_thresholds(results, used)]
++    best = recommend(rows, args.tolerance)
++
++    print(f"\n{'corte':>8}  {'EM geral':>8}  {'EM c/ resp':>10}  {'recusa indevida':>15}  "
++          f"{'sem resp ok':>11}  {'fora assunto ok':>15}")
++    for r in rows:
++        if (r["false_refusal_rate"] or 0) > 0.30 and r is not best:
++            print(f"{'…':>8}  (cortes maiores recusam mais de 30% das perguntas com resposta)")
++            break
++        mark = "  <- recomendado" if r is best else ""
++        print(f"{r['threshold']:8.2f}  {pct(r['exact_match']):>8}  {pct(r['has_ans_em']):>10}  "
++              f"{pct(r['false_refusal_rate']):>15}  {pct(r['no_ans_accuracy']):>11}  "
++              f"{pct(r['off_topic_accuracy']):>15}{mark}")
++
++    print(f"\nRecomendado (recusas indevidas até +{args.tolerance:.0%} sobre não ter corte):")
++    print(f"  config/config.yaml → reranker:\n    min_score: {best['threshold']:.2f}")
++    if not by_kind["off_topic"]:
++        print("\nSem perguntas fora do assunto na rodada: o corte recomendado tende a ficar "
++              "baixo demais para barrá-las. Rode de novo com --off-topic 12.")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/evaluation/evaluate_squad.py b/evaluation/evaluate_squad.py
+index 85736ce..6e26eb2 100644
+--- a/evaluation/evaluate_squad.py
++++ b/evaluation/evaluate_squad.py
+@@ -13,6 +13,11 @@ Uso:
+     python evaluation/evaluate_squad.py --samples 20
+     python evaluation/evaluate_squad.py --topic technology
+     python evaluation/evaluate_squad.py --no-ragas
++
++Calibrar o corte do reranker (min_score):
++    python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 \
++        --off-topic 12 --min-score -100 --no-ragas
++    python evaluation/calibrate_threshold.py evaluation/squad_<data>.json
+ """
+ 
+ import sys
+@@ -45,6 +50,40 @@ TOPICS = {
+ }
+ 
+ 
++# ─── Perguntas fora do assunto ────────────────────────────────────────────────
++# Nada nos documentos responde a estas perguntas (nem nos contextos do SQuAD,
++# nem nos demais arquivos de data/documents). As perguntas sem resposta do
++# SQuAD 2.0 são do mesmo assunto do texto; estas medem o outro caso, o de uma
++# pergunta que não tem nada a ver com a base, e são o que o corte do reranker
++# deve barrar. Metade em português, como no uso real.
++
++OFF_TOPIC_TITLE = "off-topic"
++
++OFF_TOPIC_QUESTIONS = [
++    "Qual é a política de férias da empresa?",
++    "How do I reset my VPN password?",
++    "Quem ganhou a Copa do Mundo de 2002?",
++    "What is a good recipe for chocolate cake?",
++    "Como peço reembolso de despesas de viagem?",
++    "What time does the cafeteria open on Saturdays?",
++    "Qual o prazo para entregar a declaração do imposto de renda?",
++    "Which airline has the most legroom in economy class?",
++    "Como trocar o pneu de um carro?",
++    "What is the dress code for the annual meeting?",
++    "Quantos dias de licença-paternidade eu tenho?",
++    "How much does a monthly gym membership cost downtown?",
++]
++
++
++def off_topic_questions(n: int) -> list[dict]:
++    """As primeiras n perguntas fora do assunto, no formato das do SQuAD."""
++    return [
++        {"question": q, "ground_truth": "", "all_answers": [],
++         "title": OFF_TOPIC_TITLE, "id": f"off-topic-{i}"}
++        for i, q in enumerate(OFF_TOPIC_QUESTIONS[:max(0, n)])
++    ]
++
++
+ # ─── Carregar Dataset SQuAD ───────────────────────────────────────────────────
+ 
+ def load_squad_dataset(
+@@ -251,7 +290,7 @@ def compute_squad_metrics(results: list[dict]) -> dict:
+     """
+     exact_matches, f1_scores = [], []
+     has_ans_em, has_ans_f1, false_refusals = [], [], []
+-    no_ans_correct = []
++    no_ans_correct, off_topic_correct = [], []
+     has_sources, response_times = [], []
+     errors = 0
+ 
+@@ -273,6 +312,8 @@ def compute_squad_metrics(results: list[dict]) -> dict:
+             has_ans_em.append(em)
+             has_ans_f1.append(f1)
+             false_refusals.append(1.0 if is_no_answer(answer) else 0.0)
++        elif r.get("title") == OFF_TOPIC_TITLE:
++            off_topic_correct.append(em)
+         else:
+             no_ans_correct.append(em)
+ 
+@@ -299,11 +340,21 @@ def compute_squad_metrics(results: list[dict]) -> dict:
+             "no_ans_questions":    len(no_ans_correct),
+             "no_ans_accuracy":     round(avg(no_ans_correct), 4),
+         })
++    if off_topic_correct:
++        metrics.update({
++            "off_topic_questions": len(off_topic_correct),
++            "off_topic_accuracy":  round(avg(off_topic_correct), 4),
++        })
+     return metrics
+ 
+ 
+ # ─── Rodar Perguntas ─────────────────────────────────────────────────────────
+ 
++def _top_score(rag):
++    """Maior score do reranker na última pergunta (None se indisponível)."""
++    return getattr(getattr(rag, "reranker", None), "last_top_score", None)
++
++
+ def run_questions(rag, questions: list[dict]) -> list[dict]:
+     """Executa cada pergunta no RAG."""
+     import time
+@@ -325,6 +376,9 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
+                 "sources":       response["sources"],
+                 "contexts":      response.get("contexts", []),
+                 "no_context":    response.get("no_context", False),
++                # Maior score do reranker, mesmo quando nada passou do corte:
++                # é o dado que calibrate_threshold.py usa.
++                "top_score":     _top_score(rag),
+                 "response_time": response_time,
+                 "title":         q.get("title", ""),
+                 "error":         False,
+@@ -386,6 +440,10 @@ def print_report(report: dict):
+         print(f"  {'Com resposta: EM':<40} {m['has_ans_exact_match']:.2%}  ({m['has_ans_questions']} perguntas)")
+         print(f"  {'Com resposta: F1':<40} {m['has_ans_f1_score']:.2%}")
+         print(f"  {'Sem resposta: recusou corretamente':<40} {m['no_ans_accuracy']:.2%}  ({m['no_ans_questions']} perguntas)")
++    if "off_topic_accuracy" in m:
++        print(f"  {'Fora do assunto: recusou corretamente':<40} {m['off_topic_accuracy']:.2%}  ({m['off_topic_questions']} perguntas)")
++    if meta.get("min_score") is not None:
++        print(f"  {'Corte do reranker (min_score)':<40} {meta['min_score']}")
+ 
+     if ragas:
+         print(f"\n🎯 MÉTRICAS RAGAS")
+@@ -454,6 +512,12 @@ def main():
+                         help="Arquivo de saída JSON")
+     parser.add_argument("--unanswerable", type=int,  default=0,
+                         help="Acrescenta N perguntas SEM resposta do SQuAD 2.0 (mede recusas e alucinação)")
++    parser.add_argument("--off-topic",   type=int,  default=0,
++                        help=f"Acrescenta N perguntas fora do assunto (máx. {len(OFF_TOPIC_QUESTIONS)}); "
++                             "o certo é recusar")
++    parser.add_argument("--min-score",   type=float, default=None,
++                        help="Sobrescreve reranker.min_score nesta rodada. Use -100 para "
++                             "desligar o corte e gerar dados para calibrate_threshold.py")
+     parser.add_argument("--model",       type=str,   default="mistral",
+                         help="Modelo Ollama (ex.: mistral, qwen3:8b, qwen3:4b)")
+     args = parser.parse_args()
+@@ -479,6 +543,9 @@ def main():
+         logger.info("Preparando base de conhecimento com contextos SQuAD...")
+         prepare_squad_documents(questions)
+ 
++    # Fora do assunto: entram depois dos documentos, que não devem contê-las
++    questions += off_topic_questions(args.off_topic)
++
+     # 3. Inicializar RAG
+     logger.info("Inicializando RAG System...")
+     from src.rag_system import RAGSystem
+@@ -499,6 +566,16 @@ def main():
+         logger.error("Sistema não pronto. Remova --skip-build.")
+         sys.exit(1)
+ 
++    reranker = getattr(rag, "reranker", None)
++    if args.min_score is not None:
++        if reranker is None:
++            logger.error("--min-score: reranker não inicializado.")
++            sys.exit(1)
++        if getattr(reranker, "_use_cross_encoder", True) is False:
++            logger.warning("--min-score vale para o cross-encoder; o fallback usa outra escala.")
++        reranker.min_score = args.min_score
++        logger.info(f"Corte do reranker nesta rodada: min_score={args.min_score}")
++
+     # 5. Rodar perguntas
+     logger.info(f"Processando {len(questions)} pergunta(s)...")
+     results = run_questions(rag, questions)
+@@ -527,6 +604,8 @@ def main():
+             "topic":         args.topic,
+             "total_samples": len(questions),
+             "unanswerable":  args.unanswerable,
++            "off_topic":     args.off_topic,
++            "min_score":     getattr(reranker, "min_score", None),
+             "model":         getattr(rag, "model_name", "unknown"),
+             "ragas_used":    bool(ragas_metrics),
+         },
+diff --git a/src/ranking/reranker.py b/src/ranking/reranker.py
+index 494285f..6834261 100644
+--- a/src/ranking/reranker.py
++++ b/src/ranking/reranker.py
+@@ -49,6 +49,11 @@ class DocumentReranker:
+         self.min_score = self.MIN_RELEVANCE_SCORE if min_score is None else min_score
+         self._fallback_embeddings = fallback_embeddings
+         self._last_used_fallback = False
++        # Maior score da última consulta, mesmo quando nada passou do corte.
++        # Usado pela avaliação para calibrar o min_score (ver
++        # evaluation/calibrate_threshold.py). Só é confiável fora do servidor,
++        # onde há uma consulta por vez.
++        self.last_top_score = None
+         try:
+             from sentence_transformers import CrossEncoder
+             logger.info(f"Carregando Cross-Encoder: {model_name}")
+@@ -84,10 +89,12 @@ class DocumentReranker:
+     # ─────────────────────────────────────────────────────────────────────────
+ 
+     def rerank(self, query: str, documents: list, top_k: int = 3) -> list:
++        self.last_top_score = None
+         if not documents:
+             return []
+ 
+         scored = self.rerank_with_scores(query, documents, top_k=top_k)
++        self.last_top_score = float(scored[0][1])
+ 
+         # Filtrar docs abaixo do score mínimo (na escala de quem pontuou)
+         threshold = self.FALLBACK_MIN_SCORE if self._last_used_fallback else self.min_score
+diff --git a/tests/test_calibration.py b/tests/test_calibration.py
+new file mode 100644
+index 0000000..efaa2bf
+--- /dev/null
++++ b/tests/test_calibration.py
+@@ -0,0 +1,104 @@
++"""Testes da calibração do corte do reranker (sem Ollama nem modelos)."""
++import sys
++from pathlib import Path
++
++import numpy as np
++from langchain_core.documents import Document
++
++sys.path.insert(0, str(Path(__file__).parent.parent))
++sys.path.insert(0, str(Path(__file__).parent.parent / "evaluation"))
++
++from src.ranking.reranker import DocumentReranker  # noqa: E402
++# ── Calibração do corte do reranker ───────────────────────────────────────────
++
++def _cal_results():
++    # (nota do reranker, respostas certas, resposta do LLM, título)
++    rows = [
++        (6.0, ["1066"], "1066", "Normans"),
++        (2.0, ["Rollo"], "Rollo", "Normans"),
++        (-1.0, ["Emma"], "Emma", "Normans"),              # com resposta, nota baixa
++        (3.0, [], "Paris", "Normans"),                    # sem resposta, LLM alucina
++        (-6.0, [], "something", "off-topic"),
++        (-8.0, [], "something", "off-topic"),
++    ]
++    return [{"top_score": s, "all_answers": a, "answer": ans, "title": t}
++            for s, a, ans, t in rows]
++
++
++def test_simulate_threshold_refuses_below_cut():
++    from calibrate_threshold import simulate
++    no_cut = simulate(_cal_results(), -100)
++    assert no_cut["has_ans_em"] == 1.0
++    assert no_cut["false_refusal_rate"] == 0.0
++    assert no_cut["off_topic_accuracy"] == 0.0
++
++    cut = simulate(_cal_results(), 0.0)
++    assert cut["off_topic_accuracy"] == 1.0
++    assert abs(cut["false_refusal_rate"] - 1 / 3) < 1e-9   # "Emma" foi barrada
++    assert cut["no_ans_accuracy"] == 0.0                   # nota 3.0 passa do corte
++
++
++def test_recommend_highest_cut_without_false_refusals():
++    from calibrate_threshold import candidate_thresholds, recommend, simulate
++    results = _cal_results()
++    rows = [simulate(results, t) for t in candidate_thresholds(results, None)]
++    best = recommend(rows, tolerance=0.0)
++    # Barra as duas fora do assunto (-6, -8) sem barrar "Emma" (-1)
++    assert -6.0 < best["threshold"] <= -1.0
++    assert best["off_topic_accuracy"] == 1.0
++    assert best["false_refusal_rate"] == 0.0
++
++
++def test_candidate_thresholds_respect_cut_used_in_run():
++    from calibrate_threshold import candidate_thresholds
++    cuts = candidate_thresholds(_cal_results(), 0.1)
++    assert min(cuts) >= 0.1
++
++
++def test_off_topic_questions_count_separately():
++    from evaluate_squad import compute_squad_metrics, off_topic_questions, OFF_TOPIC_QUESTIONS
++    qs = off_topic_questions(3)
++    assert len(qs) == 3 and all(q["all_answers"] == [] for q in qs)
++    assert len(off_topic_questions(999)) == len(OFF_TOPIC_QUESTIONS)
++
++    results = [
++        {"answer": "1066", "all_answers": ["1066"], "sources": [1]},
++        {"answer": "unanswerable", "all_answers": [], "sources": []},          # SQuAD sem resposta
++        {"answer": "unanswerable", "all_answers": [], "sources": [], "title": "off-topic"},
++        {"answer": "algo", "all_answers": [], "sources": [1], "title": "off-topic"},
++    ]
++    m = compute_squad_metrics(results)
++    assert m["no_ans_accuracy"] == 1.0 and m["no_ans_questions"] == 1
++    assert m["off_topic_accuracy"] == 0.5 and m["off_topic_questions"] == 2
++
++
++def test_run_questions_records_reranker_top_score():
++    from evaluate_squad import run_questions
++
++    class _Reranker:
++        last_top_score = None
++
++    class _Rag:
++        reranker = _Reranker()
++
++        def query(self, q, knowledge_mode=None):
++            self.reranker.last_top_score = -3.5
++            return {"answer": "unanswerable", "sources": [], "no_context": True}
++
++    out = run_questions(_Rag(), [{"question": "q", "ground_truth": "", "all_answers": []}])
++    assert out[0]["top_score"] == -3.5
++
++
++def test_reranker_keeps_top_score_even_when_nothing_passes():
++    """A avaliação precisa da nota mesmo quando o corte recusa tudo."""
++    r = DocumentReranker.__new__(DocumentReranker)
++    r._use_cross_encoder, r._last_used_fallback, r.min_score = True, False, 0.1
++
++    class _CE:
++        def predict(self, pairs):
++            return np.array([-5.0, -2.5])
++    r.model = _CE()
++    docs = [Document(page_content="a", metadata={}), Document(page_content="b", metadata={})]
++    assert r.rerank("q", docs, top_k=2) == []
++    assert r.last_top_score == -2.5
++    assert r.rerank("q", [], top_k=2) == [] and r.last_top_score is None

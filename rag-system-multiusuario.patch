@@ -29,7 +29,7 @@ index aec8f9e..7a33321 100644
 +# Segredo de assinatura dos tokens de login (multiusuário)
 +data/.secret_key
 diff --git a/README.md b/README.md
-index a23782f..b46941b 100644
+index 5fd6475..cf44c60 100644
 --- a/README.md
 +++ b/README.md
 @@ -93,6 +93,13 @@ o índice é reconstruído automaticamente.
@@ -161,7 +161,7 @@ index a23782f..b46941b 100644
  │   ├── learning/                Aprendizado por feedback
  │   └── connectors/              Google Drive, Confluence e web
  ├── evaluation/                  Avaliação (SQuAD 2.0, Amnesty QA, RAGAS) e check_models.py
-@@ -242,8 +304,8 @@ a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
+@@ -267,8 +329,8 @@ para os dois.
  pytest tests/
  ```
  
@@ -2591,7 +2591,7 @@ index 0000000..26c5eec
 +    assert "ana" not in server.state.chat_histories
 +    assert server.state.chat_histories["bruno"]
 diff --git a/tests/test_retrieval_pipeline.py b/tests/test_retrieval_pipeline.py
-index d442f3a..ca3c187 100644
+index 8c1e342..9fcdd36 100644
 --- a/tests/test_retrieval_pipeline.py
 +++ b/tests/test_retrieval_pipeline.py
 @@ -119,7 +119,7 @@ class TestChatHistory:
@@ -2603,11 +2603,10 @@ index d442f3a..ca3c187 100644
                  calls["history"] = chat_history
                  return {"answer": "ok", "sources": []}
  
-@@ -614,3 +614,59 @@ def test_concise_refusal_is_normalized(chain):
-             return "Unanswerable (Dyrrachium is mentioned, but its location is not specified)"
-     chain.llm = _LLM()
-     assert chain.query("Where was Dyrrachium?", knowledge_mode="concise")["answer"] == "unanswerable"
-+
+@@ -629,3 +629,58 @@ def test_reranker_keeps_top_score_even_when_nothing_passes():
+     assert r.rerank("q", docs, top_k=2) == []
+     assert r.last_top_score == -2.5
+     assert r.rerank("q", [], top_k=2) == [] and r.last_top_score is None
 +
 +# ── 19. Multiusuário: filtro antes do reranker e exemplos aprendidos ─────────
 +

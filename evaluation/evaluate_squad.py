@@ -13,6 +13,11 @@ Uso:
     python evaluation/evaluate_squad.py --samples 20
     python evaluation/evaluate_squad.py --topic technology
     python evaluation/evaluate_squad.py --no-ragas
+
+Calibrar o corte do reranker (min_score):
+    python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 \
+        --off-topic 12 --min-score -100 --no-ragas
+    python evaluation/calibrate_threshold.py evaluation/squad_<data>.json
 """
 
 import sys
@@ -43,6 +48,40 @@ TOPICS = {
     "geography":    ["country", "city", "river", "mountain", "located"],
     "general":      None,  # sem filtro
 }
+
+
+# ─── Perguntas fora do assunto ────────────────────────────────────────────────
+# Nada nos documentos responde a estas perguntas (nem nos contextos do SQuAD,
+# nem nos demais arquivos de data/documents). As perguntas sem resposta do
+# SQuAD 2.0 são do mesmo assunto do texto; estas medem o outro caso, o de uma
+# pergunta que não tem nada a ver com a base, e são o que o corte do reranker
+# deve barrar. Metade em português, como no uso real.
+
+OFF_TOPIC_TITLE = "off-topic"
+
+OFF_TOPIC_QUESTIONS = [
+    "Qual é a política de férias da empresa?",
+    "How do I reset my VPN password?",
+    "Quem ganhou a Copa do Mundo de 2002?",
+    "What is a good recipe for chocolate cake?",
+    "Como peço reembolso de despesas de viagem?",
+    "What time does the cafeteria open on Saturdays?",
+    "Qual o prazo para entregar a declaração do imposto de renda?",
+    "Which airline has the most legroom in economy class?",
+    "Como trocar o pneu de um carro?",
+    "What is the dress code for the annual meeting?",
+    "Quantos dias de licença-paternidade eu tenho?",
+    "How much does a monthly gym membership cost downtown?",
+]
+
+
+def off_topic_questions(n: int) -> list[dict]:
+    """As primeiras n perguntas fora do assunto, no formato das do SQuAD."""
+    return [
+        {"question": q, "ground_truth": "", "all_answers": [],
+         "title": OFF_TOPIC_TITLE, "id": f"off-topic-{i}"}
+        for i, q in enumerate(OFF_TOPIC_QUESTIONS[:max(0, n)])
+    ]
 
 
 # ─── Carregar Dataset SQuAD ───────────────────────────────────────────────────
@@ -251,7 +290,7 @@ def compute_squad_metrics(results: list[dict]) -> dict:
     """
     exact_matches, f1_scores = [], []
     has_ans_em, has_ans_f1, false_refusals = [], [], []
-    no_ans_correct = []
+    no_ans_correct, off_topic_correct = [], []
     has_sources, response_times = [], []
     errors = 0
 
@@ -273,6 +312,8 @@ def compute_squad_metrics(results: list[dict]) -> dict:
             has_ans_em.append(em)
             has_ans_f1.append(f1)
             false_refusals.append(1.0 if is_no_answer(answer) else 0.0)
+        elif r.get("title") == OFF_TOPIC_TITLE:
+            off_topic_correct.append(em)
         else:
             no_ans_correct.append(em)
 
@@ -299,10 +340,20 @@ def compute_squad_metrics(results: list[dict]) -> dict:
             "no_ans_questions":    len(no_ans_correct),
             "no_ans_accuracy":     round(avg(no_ans_correct), 4),
         })
+    if off_topic_correct:
+        metrics.update({
+            "off_topic_questions": len(off_topic_correct),
+            "off_topic_accuracy":  round(avg(off_topic_correct), 4),
+        })
     return metrics
 
 
 # ─── Rodar Perguntas ─────────────────────────────────────────────────────────
+
+def _top_score(rag):
+    """Maior score do reranker na última pergunta (None se indisponível)."""
+    return getattr(getattr(rag, "reranker", None), "last_top_score", None)
+
 
 def run_questions(rag, questions: list[dict]) -> list[dict]:
     """Executa cada pergunta no RAG."""
@@ -325,6 +376,9 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
                 "sources":       response["sources"],
                 "contexts":      response.get("contexts", []),
                 "no_context":    response.get("no_context", False),
+                # Maior score do reranker, mesmo quando nada passou do corte:
+                # é o dado que calibrate_threshold.py usa.
+                "top_score":     _top_score(rag),
                 "response_time": response_time,
                 "title":         q.get("title", ""),
                 "error":         False,
@@ -386,6 +440,10 @@ def print_report(report: dict):
         print(f"  {'Com resposta: EM':<40} {m['has_ans_exact_match']:.2%}  ({m['has_ans_questions']} perguntas)")
         print(f"  {'Com resposta: F1':<40} {m['has_ans_f1_score']:.2%}")
         print(f"  {'Sem resposta: recusou corretamente':<40} {m['no_ans_accuracy']:.2%}  ({m['no_ans_questions']} perguntas)")
+    if "off_topic_accuracy" in m:
+        print(f"  {'Fora do assunto: recusou corretamente':<40} {m['off_topic_accuracy']:.2%}  ({m['off_topic_questions']} perguntas)")
+    if meta.get("min_score") is not None:
+        print(f"  {'Corte do reranker (min_score)':<40} {meta['min_score']}")
 
     if ragas:
         print(f"\n🎯 MÉTRICAS RAGAS")
@@ -454,6 +512,12 @@ def main():
                         help="Arquivo de saída JSON")
     parser.add_argument("--unanswerable", type=int,  default=0,
                         help="Acrescenta N perguntas SEM resposta do SQuAD 2.0 (mede recusas e alucinação)")
+    parser.add_argument("--off-topic",   type=int,  default=0,
+                        help=f"Acrescenta N perguntas fora do assunto (máx. {len(OFF_TOPIC_QUESTIONS)}); "
+                             "o certo é recusar")
+    parser.add_argument("--min-score",   type=float, default=None,
+                        help="Sobrescreve reranker.min_score nesta rodada. Use -100 para "
+                             "desligar o corte e gerar dados para calibrate_threshold.py")
     parser.add_argument("--model",       type=str,   default="mistral",
                         help="Modelo Ollama (ex.: mistral, qwen3:8b, qwen3:4b)")
     args = parser.parse_args()
@@ -479,6 +543,9 @@ def main():
         logger.info("Preparando base de conhecimento com contextos SQuAD...")
         prepare_squad_documents(questions)
 
+    # Fora do assunto: entram depois dos documentos, que não devem contê-las
+    questions += off_topic_questions(args.off_topic)
+
     # 3. Inicializar RAG
     logger.info("Inicializando RAG System...")
     from src.rag_system import RAGSystem
@@ -498,6 +565,16 @@ def main():
     elif not rag.get_status()["system_ready"]:
         logger.error("Sistema não pronto. Remova --skip-build.")
         sys.exit(1)
+
+    reranker = getattr(rag, "reranker", None)
+    if args.min_score is not None:
+        if reranker is None:
+            logger.error("--min-score: reranker não inicializado.")
+            sys.exit(1)
+        if getattr(reranker, "_use_cross_encoder", True) is False:
+            logger.warning("--min-score vale para o cross-encoder; o fallback usa outra escala.")
+        reranker.min_score = args.min_score
+        logger.info(f"Corte do reranker nesta rodada: min_score={args.min_score}")
 
     # 5. Rodar perguntas
     logger.info(f"Processando {len(questions)} pergunta(s)...")
@@ -527,6 +604,8 @@ def main():
             "topic":         args.topic,
             "total_samples": len(questions),
             "unanswerable":  args.unanswerable,
+            "off_topic":     args.off_topic,
+            "min_score":     getattr(reranker, "min_score", None),
             "model":         getattr(rag, "model_name", "unknown"),
             "ragas_used":    bool(ragas_metrics),
         },

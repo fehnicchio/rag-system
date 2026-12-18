@@ -10,8 +10,11 @@ embeddings:
 reranker:
   # Cross-encoder treinado no mMARCO (MS MARCO traduzido, inclui português)
   model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
-  # Score mínimo (logit) para um trecho ser aceito. Depende do modelo:
-  # calibre com `python evaluation/check_models.py`.
+  # Score mínimo (logit) para um trecho ser aceito. Abaixo dele em todos os
+  # trechos, o sistema responde "não encontrei" sem chamar o LLM. A ideia é
+  # barrar perguntas fora do assunto dos documentos; perguntas do mesmo
+  # assunto ficam para o LLM decidir. Depende do modelo: calibre com
+  # `python evaluation/calibrate_threshold.py` (ver README, Avaliação).
   min_score: 0.10
 
 retrieval:

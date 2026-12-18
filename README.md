@@ -298,6 +298,31 @@ python evaluation/evaluate_squad.py --samples 50 --model mistral --ragas-samples
 O RAGAS chama o LLM cerca de seis vezes por resposta avaliada; em CPU, limite
 a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
 
+### Calibrar o corte do reranker
+
+Quando nenhum trecho recuperado atinge `reranker.min_score`, o sistema responde
+"não encontrei" sem chamar o LLM. O corte serve para barrar perguntas fora do
+assunto dos documentos. Para perguntas do mesmo assunto, o LLM decide se há
+resposta, porque a nota do reranker não separa bem esses dois casos: as
+perguntas sem resposta do SQuAD 2.0 recebem notas parecidas com as que têm
+resposta.
+
+```bash
+# 1. Rodada com o corte desligado, incluindo 12 perguntas fora do assunto
+python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 \
+    --off-topic 12 --min-score -100 --no-ragas
+
+# 2. Simula vários cortes sobre essa rodada, sem chamar o LLM de novo
+python evaluation/calibrate_threshold.py evaluation/squad_<data>.json
+```
+
+O script mostra a nota do reranker por tipo de pergunta e, para cada corte, o
+EM, as recusas indevidas e quantas perguntas sem resposta e fora do assunto
+foram recusadas. Ele recomenda o maior corte que não recusa nenhuma pergunta
+com resposta a mais do que a rodada sem corte (ajustável com `--tolerance`).
+A nota do reranker não depende do LLM, então uma rodada com um modelo serve
+para os dois.
+
 ## Testes
 
 ```bash

@@ -49,6 +49,11 @@ class DocumentReranker:
         self.min_score = self.MIN_RELEVANCE_SCORE if min_score is None else min_score
         self._fallback_embeddings = fallback_embeddings
         self._last_used_fallback = False
+        # Maior score da última consulta, mesmo quando nada passou do corte.
+        # Usado pela avaliação para calibrar o min_score (ver
+        # evaluation/calibrate_threshold.py). Só é confiável fora do servidor,
+        # onde há uma consulta por vez.
+        self.last_top_score = None
         try:
             from sentence_transformers import CrossEncoder
             logger.info(f"Carregando Cross-Encoder: {model_name}")
@@ -84,10 +89,12 @@ class DocumentReranker:
     # ─────────────────────────────────────────────────────────────────────────
 
     def rerank(self, query: str, documents: list, top_k: int = 3) -> list:
+        self.last_top_score = None
         if not documents:
             return []
 
         scored = self.rerank_with_scores(query, documents, top_k=top_k)
+        self.last_top_score = float(scored[0][1])
 
         # Filtrar docs abaixo do score mínimo (na escala de quem pontuou)
         threshold = self.FALLBACK_MIN_SCORE if self._last_used_fallback else self.min_score
