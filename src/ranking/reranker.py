@@ -94,12 +94,14 @@ class DocumentReranker:
         filtered = [(doc, score) for doc, score in scored if score >= threshold]
 
         if not filtered:
-            # Nenhum doc passou no threshold — retorna o melhor disponível
+            # Nenhum doc relevante: retorna vazio para o LLM dizer que não
+            # encontrou. Antes o melhor doc era usado mesmo assim, e no modo
+            # docs_only o modelo respondia com base num trecho irrelevante.
             logger.warning(
-                f"⚠️  Nenhum doc acima de {threshold:.2f}. "
-                f"Melhor score: {scored[0][1]:.4f} — usando mesmo assim."
+                f"⚠️  Nenhum doc acima de {threshold:.2f} "
+                f"(melhor score: {scored[0][1]:.4f}) — sem contexto relevante."
             )
-            filtered = scored[:1]
+            return []
 
         logger.info(
             f"✅ Filtro de relevância: {len(filtered)}/{len(scored)} docs aceitos "

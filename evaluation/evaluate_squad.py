@@ -50,15 +50,20 @@ TOPICS = {
 def load_squad_dataset(
     n_samples: int = 20,
     topic: str = "general",
-    only_answerable: bool = True
+    only_answerable: bool = True,
+    n_unanswerable: int = 0,
 ) -> list[dict]:
     """
     Carrega amostras do SQuAD 2.0.
 
     Args:
-        n_samples:        Quantas perguntas carregar
+        n_samples:        Quantas perguntas COM resposta carregar
         topic:            Filtrar por tópico (technology, science, etc.)
         only_answerable:  Usar só perguntas com resposta definida
+        n_unanswerable:   Quantas perguntas SEM resposta acrescentar. As
+                          perguntas com resposta continuam as mesmas de uma
+                          rodada sem esta opção, então os números de EM/F1
+                          com resposta seguem comparáveis.
     """
     logger.info(f"Carregando SQuAD 2.0 (topic={topic}, n={n_samples})...")
 
@@ -73,12 +78,19 @@ def load_squad_dataset(
     keywords = TOPICS.get(topic)
     questions = []
 
+    # only_answerable=False sem n_unanswerable: comportamento antigo (as
+    # perguntas sem resposta entram na ordem do dataset, até n_samples)
+    unanswerable_limit = n_unanswerable if (only_answerable or n_unanswerable) else n_samples
+    n_answerable = n_unanswerable_taken = 0
+
     for sample in ds:
-        if len(questions) >= n_samples:
+        if n_answerable >= n_samples and n_unanswerable_taken >= unanswerable_limit:
             break
 
-        # Filtrar sem resposta se solicitado
-        if only_answerable and not sample['answers']['text']:
+        has_answer = bool(sample['answers']['text'])
+        if has_answer and n_answerable >= n_samples:
+            continue
+        if not has_answer and n_unanswerable_taken >= unanswerable_limit:
             continue
 
         # Filtrar por tópico
@@ -90,6 +102,11 @@ def load_squad_dataset(
         # Pegar primeira resposta como ground truth
         answers = sample['answers']['text']
         ground_truth = answers[0] if answers else ""
+
+        if has_answer:
+            n_answerable += 1
+        else:
+            n_unanswerable_taken += 1
 
         questions.append({
             "question":     sample['question'],
@@ -170,8 +187,24 @@ def normalize_answer(text: str) -> str:
     return text
 
 
+# Respostas que significam "não há resposta no contexto"
+_NO_ANSWER_MARKERS = ("unanswerable", "não encontrei", "could not find", "cannot find")
+
+
+def is_no_answer(prediction: str) -> bool:
+    """True se a resposta é uma recusa (vazia, 'unanswerable', 'não encontrei'...)."""
+    text = (prediction or "").strip().lower()
+    return not text or any(text.startswith(m) or m in text[:80] for m in _NO_ANSWER_MARKERS)
+
+
 def compute_exact_match(prediction: str, ground_truths: list[str]) -> float:
-    """Exact Match: 1.0 se a resposta normalizada bate exatamente."""
+    """
+    Exact Match: 1.0 se a resposta normalizada bate exatamente.
+    Pergunta sem resposta (ground_truths vazio): 1.0 se o sistema recusou,
+    como no SQuAD 2.0 oficial.
+    """
+    if not any(ground_truths):
+        return 1.0 if is_no_answer(prediction) else 0.0
     pred_normalized = normalize_answer(prediction)
     for gt in ground_truths:
         if pred_normalized == normalize_answer(gt):
@@ -184,6 +217,8 @@ def compute_f1_score(prediction: str, ground_truths: list[str]) -> float:
     F1 Score por tokens: métrica padrão do SQuAD.
     Mede sobreposição de palavras entre resposta e ground truth.
     """
+    if not any(ground_truths):
+        return 1.0 if is_no_answer(prediction) else 0.0
     pred_tokens = normalize_answer(prediction).split()
 
     best_f1 = 0.0
@@ -206,12 +241,18 @@ def compute_f1_score(prediction: str, ground_truths: list[str]) -> float:
 
 
 def compute_squad_metrics(results: list[dict]) -> dict:
-    """Calcula métricas padrão do SQuAD (EM e F1)."""
+    """
+    Calcula métricas padrão do SQuAD (EM e F1).
 
-    exact_matches = []
-    f1_scores     = []
-    has_sources   = []
-    response_times = []
+    Com perguntas sem resposta (--unanswerable), separa também:
+      has_ans_*            — só perguntas com resposta (comparável às rodadas antigas)
+      no_ans_accuracy      — perguntas sem resposta que o sistema recusou (acerto)
+      false_refusal_rate   — perguntas com resposta que o sistema recusou (erro)
+    """
+    exact_matches, f1_scores = [], []
+    has_ans_em, has_ans_f1, false_refusals = [], [], []
+    no_ans_correct = []
+    has_sources, response_times = [], []
     errors = 0
 
     for r in results:
@@ -221,24 +262,26 @@ def compute_squad_metrics(results: list[dict]) -> dict:
 
         answer      = r.get("answer", "")
         all_answers = r.get("all_answers", [r.get("ground_truth", "")])
+        answerable  = any(all_answers)
 
-        # Exact Match
         em = compute_exact_match(answer, all_answers)
-        exact_matches.append(em)
-
-        # F1
         f1 = compute_f1_score(answer, all_answers)
+        exact_matches.append(em)
         f1_scores.append(f1)
 
-        # Has sources
-        has_sources.append(1.0 if r.get("sources") else 0.0)
+        if answerable:
+            has_ans_em.append(em)
+            has_ans_f1.append(f1)
+            false_refusals.append(1.0 if is_no_answer(answer) else 0.0)
+        else:
+            no_ans_correct.append(em)
 
-        # Tempo
+        has_sources.append(1.0 if r.get("sources") else 0.0)
         response_times.append(r.get("response_time", 0))
 
     def avg(lst): return sum(lst) / len(lst) if lst else 0.0
 
-    return {
+    metrics = {
         "exact_match":       round(avg(exact_matches), 4),
         "f1_score":          round(avg(f1_scores), 4),
         "has_sources_rate":  round(avg(has_sources), 4),
@@ -246,7 +289,17 @@ def compute_squad_metrics(results: list[dict]) -> dict:
         "total_questions":   len(results),
         "errors":            errors,
         "success_rate":      round((len(results) - errors) / len(results), 4) if results else 0,
+        "false_refusal_rate": round(avg(false_refusals), 4),
     }
+    if no_ans_correct:
+        metrics.update({
+            "has_ans_questions": len(has_ans_em),
+            "has_ans_exact_match": round(avg(has_ans_em), 4),
+            "has_ans_f1_score":    round(avg(has_ans_f1), 4),
+            "no_ans_questions":    len(no_ans_correct),
+            "no_ans_accuracy":     round(avg(no_ans_correct), 4),
+        })
+    return metrics
 
 
 # ─── Rodar Perguntas ─────────────────────────────────────────────────────────
@@ -271,6 +324,7 @@ def run_questions(rag, questions: list[dict]) -> list[dict]:
                 "answer":        response["answer"],
                 "sources":       response["sources"],
                 "contexts":      response.get("contexts", []),
+                "no_context":    response.get("no_context", False),
                 "response_time": response_time,
                 "title":         q.get("title", ""),
                 "error":         False,
@@ -325,6 +379,13 @@ def print_report(report: dict):
     print(f"  {'Taxa de sucesso':<40} {m['success_rate']:.2%}")
     print(f"  {'Tempo médio por pergunta':<40} {m['avg_response_time']:.1f}s")
     print(f"  {'Erros':<40} {m['errors']}")
+    print(f"  {'Recusas indevidas (tinham resposta)':<40} {m.get('false_refusal_rate', 0):.2%}")
+
+    if "no_ans_accuracy" in m:
+        print(f"\n🚫 PERGUNTAS SEM RESPOSTA (resistência a alucinação)")
+        print(f"  {'Com resposta: EM':<40} {m['has_ans_exact_match']:.2%}  ({m['has_ans_questions']} perguntas)")
+        print(f"  {'Com resposta: F1':<40} {m['has_ans_f1_score']:.2%}")
+        print(f"  {'Sem resposta: recusou corretamente':<40} {m['no_ans_accuracy']:.2%}  ({m['no_ans_questions']} perguntas)")
 
     if ragas:
         print(f"\n🎯 MÉTRICAS RAGAS")
@@ -367,7 +428,7 @@ def print_report(report: dict):
         f1 = compute_f1_score(r["answer"], r.get("all_answers", [r["ground_truth"]]))
         print(f"\n  {status} [{i}] [{r.get('title','?')[:30]}]")
         print(f"      Q: {r['question'][:75]}")
-        print(f"      GT: {r['ground_truth'][:60]}")
+        print(f"      GT: {r['ground_truth'][:60] or '(sem resposta)'}")
         print(f"      RAG: {r['answer'][:80].strip()}...")
         print(f"      EM={em:.2f} | F1={f1:.2f} | {r['response_time']:.1f}s")
 
@@ -391,6 +452,8 @@ def main():
                         help="Pular construção da base")
     parser.add_argument("--output",      type=str,   default=None,
                         help="Arquivo de saída JSON")
+    parser.add_argument("--unanswerable", type=int,  default=0,
+                        help="Acrescenta N perguntas SEM resposta do SQuAD 2.0 (mede recusas e alucinação)")
     parser.add_argument("--model",       type=str,   default="mistral",
                         help="Modelo Ollama (ex.: mistral, qwen3:8b, qwen3:4b)")
     args = parser.parse_args()
@@ -402,6 +465,7 @@ def main():
     # 1. Carregar dataset
     questions = load_squad_dataset(
         n_samples=args.samples,
+        n_unanswerable=args.unanswerable,
         topic=args.topic
     )
 
@@ -462,6 +526,7 @@ def main():
             "dataset":       "rajpurkar/squad_v2",
             "topic":         args.topic,
             "total_samples": len(questions),
+            "unanswerable":  args.unanswerable,
             "model":         getattr(rag, "model_name", "unknown"),
             "ragas_used":    bool(ragas_metrics),
         },

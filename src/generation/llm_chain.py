@@ -1,9 +1,45 @@
 # src/generation/llm_chain.py
 from langchain_ollama import OllamaLLM
 import logging
+import re
 import time
 
 logger = logging.getLogger(__name__)
+
+# Respostas quando nenhum trecho relevante é encontrado. Os textos de
+# docs_only são os mesmos que o prompt pede ao modelo; aqui são devolvidos
+# sem chamar o LLM (economiza ~20 s em CPU e não há o que gerar).
+NOT_FOUND_PT = "Não encontrei essa informação nos documentos carregados."
+NOT_FOUND_EN = "I could not find this information in the provided documents."
+UNANSWERABLE = "unanswerable"   # formato do modo concise / SQuAD 2.0
+
+_PT_HINTS = re.compile(
+    r"[ãõçáéíóúâêôà]|\b(o que|qual|quais|quem|onde|quando|como|por que|porque|"
+    r"quanto|quantos|não|é|são|da|dos|das|um|uma|para)\b",
+    re.IGNORECASE,
+)
+
+
+def not_found_answer(question: str, mode: str) -> str:
+    """Resposta padrão quando não há contexto relevante, no idioma da pergunta."""
+    if mode == 'concise':
+        return UNANSWERABLE
+    return NOT_FOUND_PT if _PT_HINTS.search(question or "") else NOT_FOUND_EN
+
+
+def postprocess_answer(answer: str, mode: str) -> str:
+    """
+    No modo concise, padroniza a recusa: o modelo às vezes responde
+    "Unanswerable (o contexto não diz ...)" em vez de só "unanswerable".
+    """
+    text = (answer or "").strip()
+    if mode == 'concise':
+        if text.lower().startswith("answer:"):
+            text = text[len("answer:"):].strip()
+        if text.lower().startswith(UNANSWERABLE):
+            return UNANSWERABLE
+    return text
+
 
 # Prompts por modo de conhecimento
 PROMPTS = {
@@ -219,6 +255,8 @@ class RAGChain:
         retrieval_sec = time.perf_counter() - t0
 
         context  = "\n\n---\n\n".join(doc.page_content for doc in docs)
+        if not docs:
+            context = "(no relevant documents were found for this question)"
         template = PROMPTS.get(mode, PROMPTS['hybrid'])
         prompt = template.format(
             rules_block    = self._build_rules_block(),
@@ -260,10 +298,24 @@ class RAGChain:
         try:
             prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
 
+            if not docs and mode != 'hybrid':
+                # Nada relevante nos documentos: no hybrid o modelo ainda pode
+                # usar conhecimento geral; nos demais modos não há o que gerar.
+                logger.info("Sem contexto relevante — resposta 'não encontrei' sem chamar o LLM")
+                return {
+                    "answer":     not_found_answer(question, mode),
+                    "sources":    [],
+                    "contexts":   [],
+                    "error":      False,
+                    "no_context": True,
+                    "timings":    {"retrieval_sec": round(retrieval_sec, 2), "generation_sec": 0.0},
+                }
+
             t0 = time.perf_counter()
             response = self.llm.invoke(prompt)
             generation_sec = time.perf_counter() - t0
             answer = response.content if hasattr(response, "content") else str(response)
+            answer = postprocess_answer(answer, mode)
 
             timings = {"retrieval_sec": round(retrieval_sec, 2),
                        "generation_sec": round(generation_sec, 2)}
@@ -276,6 +328,7 @@ class RAGChain:
                 # de 200 caracteres) — usado pela avaliação RAGAS.
                 "contexts": [doc.page_content for doc in docs],
                 "error":    False,
+                "no_context": False,
                 "timings":  timings,
             }
 
@@ -301,6 +354,19 @@ class RAGChain:
         try:
             prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
 
+            if not docs and mode != 'hybrid':
+                logger.info("Sem contexto relevante — resposta 'não encontrei' sem chamar o LLM")
+                answer = not_found_answer(question, mode)
+                yield {"type": "token", "text": answer}
+                yield {
+                    "type":    "done",
+                    "answer":  answer,
+                    "sources": [],
+                    "timings": {"retrieval_sec": round(retrieval_sec, 2),
+                                "first_token_sec": 0.0, "generation_sec": 0.0},
+                }
+                return
+
             t0 = time.perf_counter()
             first_token_sec = None
             parts = []
@@ -325,7 +391,7 @@ class RAGChain:
             )
             yield {
                 "type":    "done",
-                "answer":  "".join(parts),
+                "answer":  postprocess_answer("".join(parts), mode),
                 "sources": self._format_sources(docs),
                 "timings": timings,
             }

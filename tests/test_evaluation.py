@@ -82,3 +82,52 @@ def test_ragas_returns_empty_when_nothing_scored(monkeypatch, fake_ragas):
         monkeypatch.setattr(C, cls, _fake_metric(cls, None, calls))
     from evaluate_rag import compute_ragas_metrics
     assert compute_ragas_metrics(_results(2)) == {}
+
+
+# ── Perguntas sem resposta (SQuAD 2.0) ────────────────────────────────────────
+
+def test_no_answer_scoring():
+    from evaluate_squad import compute_exact_match, compute_f1_score, is_no_answer
+    assert is_no_answer("unanswerable")
+    assert is_no_answer("Não encontrei essa informação nos documentos carregados.")
+    assert is_no_answer("I could not find this information in the provided documents.")
+    assert not is_no_answer("1066")
+    # Sem resposta: acerto só se recusar
+    assert compute_exact_match("unanswerable", []) == 1.0
+    assert compute_f1_score("unanswerable", []) == 1.0
+    assert compute_exact_match("1066", []) == 0.0
+    # Com resposta: recusa é erro
+    assert compute_exact_match("unanswerable", ["1066"]) == 0.0
+
+
+def test_metrics_split_answerable_and_unanswerable():
+    from evaluate_squad import compute_squad_metrics
+    results = [
+        {"answer": "1066", "all_answers": ["1066"], "sources": [1]},          # acerto
+        {"answer": "unanswerable", "all_answers": ["Rollo"], "sources": []},  # recusa indevida
+        {"answer": "unanswerable", "all_answers": [], "sources": []},          # recusa correta
+        {"answer": "Paris", "all_answers": [], "sources": [1]},                # alucinou
+    ]
+    m = compute_squad_metrics(results)
+    assert m["has_ans_exact_match"] == 0.5
+    assert m["false_refusal_rate"] == 0.5
+    assert m["no_ans_accuracy"] == 0.5
+    assert m["exact_match"] == 0.5
+
+
+def test_loader_keeps_same_answerable_questions(monkeypatch):
+    """--unanswerable acrescenta perguntas sem mudar as que têm resposta."""
+    import datasets
+    import evaluate_squad
+    stream = [
+        {"question": f"q{i}", "context": "c", "title": "t", "id": str(i),
+         "answers": {"text": [] if i % 3 == 0 else [f"a{i}"]}}
+        for i in range(30)
+    ]
+    monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: iter(stream))
+
+    base = evaluate_squad.load_squad_dataset(n_samples=5)
+    extra = evaluate_squad.load_squad_dataset(n_samples=5, n_unanswerable=3)
+
+    assert [q["question"] for q in base] == [q["question"] for q in extra if q["all_answers"]]
+    assert sum(1 for q in extra if not q["all_answers"]) == 3

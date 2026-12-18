@@ -10,15 +10,6 @@ Rodar:
 Abra http://localhost:8000
 """
 
-# ─── Modo offline do Hugging Face ──────────────────────────────────────────────
-# Os modelos (embeddings e reranker) já ficam salvos em cache local após o
-# primeiro download. Isso evita tentativas de rede a cada startup, que travam
-# por até ~1 minuto quando não há internet ou o DNS falha (erro getaddrinfo).
-# Se precisar baixar um modelo NOVO pela primeira vez, comente estas 2 linhas.
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-
-
 import os
 import json
 import sys
@@ -37,6 +28,15 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).parent))
+
+# ─── Modo offline do Hugging Face ──────────────────────────────────────────────
+# Com os modelos já no cache local, evita tentativas de rede a cada startup,
+# que travam por até ~1 minuto sem internet ou com falha de DNS (getaddrinfo).
+# Se um modelo configurado ainda não foi baixado, fica online para baixá-lo.
+# Precisa rodar antes dos imports de src.* (que carregam transformers).
+from src.utils import enable_hf_offline_if_cached
+if enable_hf_offline_if_cached(str(Path(__file__).parent / "config" / "config.yaml")):
+    print("Hugging Face em modo offline (modelos já no cache local)")
 
 from src.database.models import RAGDatabase
 from src.cache.cache_manager import CacheManager

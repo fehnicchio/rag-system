@@ -6,26 +6,41 @@ são servidos pelo Ollama e nenhum dado sai da máquina.
 
 ## Resultados
 
-Avaliação com o SQuAD 2.0 (conjunto de validação), 50 perguntas com resposta.
+Avaliação com o SQuAD 2.0 (conjunto de validação), 50 perguntas com resposta,
+execução apenas em CPU (Intel Core i7-6500U, 16 GB de RAM, sem GPU).
+
+| Métrica | Mistral 7B | Qwen3 8B |
+|---|---|---|
+| F1 | 83,7% | 84,7% |
+| Exact Match | 76,0% | 78,0% |
+| Tempo médio por pergunta | 25,3 s | 28,0 s |
+
+Com 50 perguntas, a diferença entre os dois modelos (uma pergunta no Exact
+Match) está dentro da variação da amostra. Os erros, porém, mudam de perfil:
+o Qwen3 acertou datas e nomes que o Mistral confundia (1185 em vez de 1082,
+"Robert Guiscard" em vez de "Robert"), mas recusou uma pergunta que tinha
+resposta e acrescentou palavras ao trecho esperado em outras.
+
+Métricas RAGAS (Mistral 7B como juiz, 10 respostas):
 
 | Métrica | Resultado |
 |---|---|
-| F1 | 66,8% |
-| Exact Match | 42,0% |
-| Tempo médio por pergunta | 20,4 s |
+| Context precision | 95,8% |
+| Faithfulness | 75,0% |
 
-Configuração: Mistral 7B, temperatura 0,2, embeddings all-MiniLM-L6-v2,
-reranker ms-marco-MiniLM-L-6-v2, execução apenas em CPU (Intel Core i7-6500U,
-16 GB de RAM, sem GPU).
+A precisão de contexto indica que a busca entrega o trecho certo em quase
+todas as perguntas; os erros restantes vêm da leitura do modelo. A métrica
+answer relevancy (36,6%) não é informativa neste cenário: ela tenta
+reconstruir a pergunta a partir da resposta, e respostas de uma ou duas
+palavras não permitem isso.
 
-Esses números são anteriores à troca para os modelos multilíngues e ao novo
-prompt de extração do modo `concise`, e devem ser medidos de novo. Na
-análise desta rodada, a maior parte das respostas parcialmente corretas trazia
-o fato certo em uma frase mais longa que o gabarito, o que o F1 e o Exact
-Match penalizam. Para reproduzir:
+Configuração: temperatura 0,2, modo `concise` (extração do trecho exato),
+embeddings paraphrase-multilingual-MiniLM-L12-v2, reranker
+mmarco-mMiniLMv2-L12-H384-v1, chunks de até 120 tokens, 4 trechos por
+resposta. Para reproduzir:
 
 ```bash
-python evaluation/evaluate_squad.py --samples 50 --model mistral --no-ragas
+python evaluation/evaluate_squad.py --samples 50 --model qwen3:8b --no-ragas
 ```
 
 ## Como funciona
@@ -58,6 +73,9 @@ o índice é reconstruído automaticamente.
 - Respostas em streaming: o texto aparece conforme é gerado
 - Histórico curto de conversa para perguntas de continuação
 - Tempo de cada etapa (busca, primeiro token, geração) registrado no log
+- Quando nenhum trecho é relevante, a resposta é "não encontrei" (no idioma
+  da pergunta), sem chamar o LLM, em vez de uma resposta baseada em contexto
+  irrelevante
 
 **Modelos e modos**
 - Modelos via Ollama: Qwen3 8B, Qwen3 4B, Mistral 7B, Llama 2, Neural Chat,
@@ -92,7 +110,7 @@ o índice é reconstruído automaticamente.
 | Orquestração | LangChain 1.x |
 | Persistência | SQLite (interações, feedback e cache) |
 | Frontend | HTML, CSS e JavaScript |
-| Testes | pytest (103 testes) |
+| Testes | pytest (114 testes) |
 | Avaliação | SQuAD 2.0, Amnesty QA, RAGAS |
 
 ## Instalação
@@ -205,6 +223,10 @@ rag-system/
 ```bash
 # SQuAD 2.0: F1 e Exact Match
 python evaluation/evaluate_squad.py --samples 50 --model mistral --no-ragas
+
+# Acrescenta 20 perguntas sem resposta: mede se o sistema recusa em vez de
+# inventar, e quantas perguntas com resposta ele recusou indevidamente
+python evaluation/evaluate_squad.py --samples 50 --unanswerable 20 --no-ragas
 
 # Com métricas RAGAS (faithfulness, answer relevancy, context precision),
 # usando o próprio modelo do Ollama como juiz

@@ -59,3 +59,35 @@ if __name__ == "__main__":
     print("✅ Config carregada:", config.keys())
     ensure_directories_exist(config)
     print("✅ Diretórios prontos")
+
+
+def enable_hf_offline_if_cached(config_path='config/config.yaml') -> bool:
+    """
+    Liga o modo offline do Hugging Face só se os modelos configurados
+    (embeddings e reranker) já estiverem no cache local.
+
+    Offline, o startup não tenta acessar a rede (que trava por até ~1 minuto
+    sem internet ou com falha de DNS). Mas, se um modelo ainda não foi baixado
+    (ex.: logo depois de trocar o modelo no config.yaml), o modo offline
+    impediria o download — então nesse caso ele fica desligado.
+
+    Deve ser chamada antes de importar transformers / sentence-transformers.
+    Retorna True se o modo offline foi ligado.
+    """
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        with open(config_path, 'r', encoding='utf-8') as f:
+            cfg = yaml.safe_load(f)
+        repos = [cfg['embeddings']['model'], (cfg.get('reranker') or {}).get('model')]
+        cached = all(
+            isinstance(try_to_load_from_cache(repo, 'config.json'), str)
+            for repo in repos if repo
+        )
+    except Exception:
+        cached = False
+
+    if cached:
+        os.environ.setdefault('HF_HUB_OFFLINE', '1')
+        os.environ.setdefault('TRANSFORMERS_OFFLINE', '1')
+    return cached
+

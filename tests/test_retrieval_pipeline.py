@@ -2,6 +2,7 @@
 Testes do funil de retrieval: pool do FAISS, entrada do reranker e
 persistência do índice. Não baixam modelos (usam fakes).
 """
+import os
 import sys
 from pathlib import Path
 
@@ -522,3 +523,94 @@ def test_index_outdated_when_chunking_changes(tmp_path):
 
     with pytest.raises(IndexOutdatedError):
         VectorStore(emb, index_path=path, embedding_model="m", chunking="120/20 tokens").load_index()
+
+
+# ── 17. Modo offline do Hugging Face ──────────────────────────────────────────
+
+@pytest.fixture
+def hf_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("TRANSFORMERS_OFFLINE", raising=False)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("embeddings:\n  model: org/emb\nreranker:\n  model: org/rr\n", encoding="utf-8")
+    return cfg
+
+
+def _fake_cache(monkeypatch, cached_repos):
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache",
+                        lambda repo, filename: f"/cache/{repo}/{filename}" if repo in cached_repos else None)
+
+
+def test_offline_when_all_models_cached(monkeypatch, hf_env):
+    from src.utils import enable_hf_offline_if_cached
+    _fake_cache(monkeypatch, {"org/emb", "org/rr"})
+    assert enable_hf_offline_if_cached(str(hf_env)) is True
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
+def test_online_when_a_model_is_missing(monkeypatch, hf_env):
+    """Modelo novo ainda não baixado: precisa ficar online para baixar."""
+    from src.utils import enable_hf_offline_if_cached
+    _fake_cache(monkeypatch, {"org/emb"})          # reranker não está no cache
+    assert enable_hf_offline_if_cached(str(hf_env)) is False
+    assert "HF_HUB_OFFLINE" not in os.environ
+
+
+# ── 18. "Não encontrei" quando não há contexto relevante ─────────────────────
+
+def test_reranker_returns_nothing_below_threshold():
+    """Antes devolvia o melhor doc mesmo abaixo do score mínimo."""
+    r = DocumentReranker.__new__(DocumentReranker)
+    r._use_cross_encoder, r._last_used_fallback, r.min_score = True, False, 0.1
+
+    class _CE:
+        def predict(self, pairs):
+            return np.array([-5.0, -7.0])
+    r.model = _CE()
+    docs = [Document(page_content="a", metadata={}), Document(page_content="b", metadata={})]
+    assert r.rerank("q", docs, top_k=2) == []
+
+
+class _EmptyRetriever:
+    def invoke(self, q):
+        return []
+
+
+class _MustNotCallLLM:
+    def invoke(self, prompt):
+        raise AssertionError("LLM não deveria ser chamado sem contexto")
+
+    def stream(self, prompt):
+        raise AssertionError("LLM não deveria ser chamado sem contexto")
+
+
+@pytest.mark.parametrize("question, mode, expected", [
+    ("Quem fundou a empresa?", "docs_only", "Não encontrei essa informação nos documentos carregados."),
+    ("Who founded the company?", "docs_only", "I could not find this information in the provided documents."),
+    ("Who founded the company?", "concise", "unanswerable"),
+])
+def test_no_context_answers_without_llm(chain, question, mode, expected):
+    chain.retriever, chain.llm = _EmptyRetriever(), _MustNotCallLLM()
+    result = chain.query(question, knowledge_mode=mode)
+    assert result["answer"] == expected
+    assert result["sources"] == [] and result["no_context"] is True
+
+    events = list(chain.query_stream(question, knowledge_mode=mode))
+    assert events[-1]["type"] == "done" and events[-1]["answer"] == expected
+
+
+def test_hybrid_still_calls_llm_without_context(chain):
+    """No hybrid o modelo pode usar conhecimento geral."""
+    chain.retriever = _EmptyRetriever()
+    result = chain.query("O que é RAG?", knowledge_mode="hybrid")
+    assert result["answer"] == "ok"
+    assert "no relevant documents were found" in chain.llm.prompt
+
+
+def test_concise_refusal_is_normalized(chain):
+    class _LLM:
+        def invoke(self, prompt):
+            return "Unanswerable (Dyrrachium is mentioned, but its location is not specified)"
+    chain.llm = _LLM()
+    assert chain.query("Where was Dyrrachium?", knowledge_mode="concise")["answer"] == "unanswerable"

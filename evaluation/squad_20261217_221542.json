@@ -1,0 +1,1322 @@
+{
+  "metadata": {
+    "timestamp": "2026-12-17T22:15:42.786254",
+    "dataset": "rajpurkar/squad_v2",
+    "topic": "general",
+    "total_samples": 50,
+    "model": "mistral",
+    "ragas_used": true
+  },
+  "squad_metrics": {
+    "exact_match": 0.76,
+    "f1_score": 0.8371,
+    "has_sources_rate": 1.0,
+    "avg_response_time": 25.32,
+    "total_questions": 50,
+    "errors": 0,
+    "success_rate": 1.0
+  },
+  "ragas_metrics": {
+    "faithfulness": 0.75,
+    "answer_relevancy": 0.3661,
+    "context_precision": 0.9583,
+    "ragas_samples": 10
+  },
+  "results": [
+    {
+      "question": "In what country is Normandy located?",
+      "ground_truth": "France",
+      "all_answers": [
+        "France",
+        "France",
+        "France",
+        "France"
+      ],
+      "answer": " France",
+      "sources": [
+        {
+          "content": "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal prop",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria"
+      ],
+      "response_time": 86.96291828155518,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When were the Normans in Normandy?",
+      "ground_truth": "10th and 11th centuries",
+      "all_answers": [
+        "10th and 11th centuries",
+        "in the 10th and 11th centuries",
+        "10th and 11th centuries",
+        "10th and 11th centuries"
+      ],
+      "answer": " 10th and 11th centuries",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia",
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent",
+        "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England across the English Channel. This relationship eventually produced closer ties of blood through the marriage of Emma, sister of Duke Richard II of Normandy, and King Ethelred II of England. Because of this, Ethelred fled to Normandy in 1013, when he was forced from his kingdom by Sweyn Forkbeard",
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho"
+      ],
+      "response_time": 55.63557720184326,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "From which countries did the Norse originate?",
+      "ground_truth": "Denmark, Iceland and Norway",
+      "all_answers": [
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway"
+      ],
+      "answer": " Denmark, Iceland, Norway",
+      "sources": [
+        {
+          "content": ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart.",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. Th",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Norman cultural and military influence spread from these new European centres to the Crusader states of the Near East, where their prince Bohemond I founded the Principality of Antioch in the Levant",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart.",
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia",
+        ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. The distinct cultural and ethnic identity of the Normans emerged initially in the first half of the 10th century, and it continued to evolve over the succeeding centuries.",
+        ". Norman cultural and military influence spread from these new European centres to the Crusader states of the Near East, where their prince Bohemond I founded the Principality of Antioch in the Levant, to Scotland and Wales in Great Britain, to Ireland, and to the coasts of north Africa and the Canary Islands."
+      ],
+      "response_time": 40.77303957939148,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the Norse leader?",
+      "ground_truth": "Rollo",
+      "all_answers": [
+        "Rollo",
+        "Rollo",
+        "Rollo",
+        "Rollo"
+      ],
+      "answer": " Rollo",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia"
+      ],
+      "response_time": 9.191449642181396,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What century did the Normans first gain their separate identity?",
+      "ground_truth": "10th century",
+      "all_answers": [
+        "10th century",
+        "the first half of the 10th century",
+        "10th",
+        "10th"
+      ],
+      "answer": " 10th",
+      "sources": [
+        {
+          "content": ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. Th",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. The distinct cultural and ethnic identity of the Normans emerged initially in the first half of the 10th century, and it continued to evolve over the succeeding centuries.",
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia"
+      ],
+      "response_time": 27.35012674331665,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the duke in the battle of Hastings?",
+      "ground_truth": "William the Conqueror",
+      "all_answers": [
+        "William the Conqueror",
+        "William the Conqueror",
+        "William the Conqueror"
+      ],
+      "answer": " William the Conqueror",
+      "sources": [
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Norman adventurers founded the Kingdom of Sicily under Roger II after conquering southern Italy on the Saracens and Byzantines, and an expedition on behalf of their duke, William the Conqueror, led ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent",
+        ". Norman adventurers founded the Kingdom of Sicily under Roger II after conquering southern Italy on the Saracens and Byzantines, and an expedition on behalf of their duke, William the Conqueror, led to the Norman conquest of England at the Battle of Hastings in 1066"
+      ],
+      "response_time": 27.42547297477722,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who ruled the duchy of Normandy",
+      "ground_truth": "Richard I",
+      "all_answers": [
+        "Richard I",
+        "Richard I",
+        "Richard I"
+      ],
+      "answer": " Rollo",
+      "sources": [
+        {
+          "content": "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal prop",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Duchy of Normandy, which they formed by treaty with the French crown, was a great fief of medieval France, and under Richard I of Normandy was forged into a cohesive and formidable principality ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Rollo's contingents who raided and ultimately settled Normandy and parts of the Atlantic coast included Danes, Norwegians, Norse–Gaels, Orkney Vikings, possibly Swedes, and Anglo-Danes from the Engl",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria",
+        ". The Duchy of Normandy, which they formed by treaty with the French crown, was a great fief of medieval France, and under Richard I of Normandy was forged into a cohesive and formidable principality in feudal tenure. The Normans are noted both for their culture, such as their unique Romanesque architecture and musical traditions, and for their significant military accomplishments and innovations",
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent",
+        ". Rollo's contingents who raided and ultimately settled Normandy and parts of the Atlantic coast included Danes, Norwegians, Norse–Gaels, Orkney Vikings, possibly Swedes, and Anglo-Danes from the English Danelaw under Norse control."
+      ],
+      "response_time": 50.74773406982422,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What religion were the Normans",
+      "ground_truth": "Catholic",
+      "all_answers": [
+        "Catholic",
+        "Catholic orthodoxy",
+        "Catholic"
+      ],
+      "answer": " Catholicism (Christianity)",
+      "sources": [
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. Th",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The descendants of Rollo's Vikings and their Frankish wives would replace the Norse religion and Old Norse language with Catholicism (Christianity) and the Gallo-Romance language of the local people, ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian piety, becoming exponents of the Catholic orthodoxy into which they assimilated. They adopted the Gallo-Romance language of the Frankish land they settled, their dialect becoming known as Norman, Normaund or Norman French, an important literary language",
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia",
+        ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. The distinct cultural and ethnic identity of the Normans emerged initially in the first half of the 10th century, and it continued to evolve over the succeeding centuries.",
+        "The descendants of Rollo's Vikings and their Frankish wives would replace the Norse religion and Old Norse language with Catholicism (Christianity) and the Gallo-Romance language of the local people, blending their maternal Frankish heritage with Old Norse traditions and customs to synthesize a unique \"Norman\" culture in the north of France"
+      ],
+      "response_time": 47.86690902709961,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What is the original meaning of the word Norman?",
+      "ground_truth": "Viking",
+      "all_answers": [
+        "Viking",
+        "Norseman, Viking",
+        "Norseman, Viking"
+      ],
+      "answer": " Norseman, Viking",
+      "sources": [
+        {
+          "content": "The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\".",
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia"
+      ],
+      "response_time": 31.719047784805298,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When was the Latin version of the word Norman first recorded?",
+      "ground_truth": "9th century",
+      "all_answers": [
+        "9th century",
+        "9th century",
+        "9th century"
+      ],
+      "answer": " 9th century",
+      "sources": [
+        {
+          "content": "The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+      ],
+      "response_time": 10.416630744934082,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When was the Duchy of Normandy founded?",
+      "ground_truth": "911",
+      "all_answers": [
+        "911",
+        "911",
+        "911"
+      ],
+      "answer": " 911",
+      "sources": [
+        {
+          "content": "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal prop",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Duchy of Normandy, which they formed by treaty with the French crown, was a great fief of medieval France, and under Richard I of Normandy was forged into a cohesive and formidable principality ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria",
+        ". The Duchy of Normandy, which they formed by treaty with the French crown, was a great fief of medieval France, and under Richard I of Normandy was forged into a cohesive and formidable principality in feudal tenure. The Normans are noted both for their culture, such as their unique Romanesque architecture and musical traditions, and for their significant military accomplishments and innovations",
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent"
+      ],
+      "response_time": 40.19614815711975,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who did Rollo sign the treaty of Saint-Clair-sur-Epte with?",
+      "ground_truth": "King Charles III",
+      "all_answers": [
+        "King Charles III",
+        "King Charles III",
+        "King Charles III"
+      ],
+      "answer": " King Charles III of West Francia",
+      "sources": [
+        {
+          "content": "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal prop",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the n",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria",
+        ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the northern part of present-day Upper Normandy down to the river Seine, but the Duchy would eventually extend west beyond the Seine. The territory was roughly equivalent to the old province of Rouen, and reproduced the Roman administrative structure of Gallia Lugdunensis II (part of the former Gallia Lugdunensis)."
+      ],
+      "response_time": 24.108469247817993,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What river originally bounded the Duchy",
+      "ground_truth": "Seine",
+      "all_answers": [
+        "Seine",
+        "Epte",
+        "Seine"
+      ],
+      "answer": " Epte",
+      "sources": [
+        {
+          "content": ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the n",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the northern part of present-day Upper Normandy down to the river Seine, but the Duchy would eventually extend west beyond the Seine. The territory was roughly equivalent to the old province of Rouen, and reproduced the Roman administrative structure of Gallia Lugdunensis II (part of the former Gallia Lugdunensis)."
+      ],
+      "response_time": 19.829497814178467,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who upon arriving gave the original viking settlers a common identity?",
+      "ground_truth": "Rollo",
+      "all_answers": [
+        "Rollo",
+        "Rollo",
+        "Rollo"
+      ],
+      "answer": " Rollo",
+      "sources": [
+        {
+          "content": "Before Rollo's arrival, its populations did not differ from Picardy or the Île-de-France, which were considered \"Frankish\". Earlier Viking settlers had begun arriving in the 880s, but were divided bet",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Before Rollo's arrival, its populations did not differ from Picardy or the Île-de-France, which were considered \"Frankish\". Earlier Viking settlers had begun arriving in the 880s, but were divided between colonies in the east (Roumois and Pays de Caux) around the low Seine valley and in the west in the Cotentin Peninsula, and were separated by traditional pagii, where the population remained about the same with almost no foreign settlers"
+      ],
+      "response_time": 22.025226593017578,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was the Norman religion?",
+      "ground_truth": "Catholicism",
+      "all_answers": [
+        "Catholicism",
+        "Catholicism",
+        "Catholicism"
+      ],
+      "answer": " Christian piety",
+      "sources": [
+        {
+          "content": "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian pie",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian piety, becoming exponents of the Catholic orthodoxy into which they assimilated. They adopted the Gallo-Romance language of the Frankish land they settled, their dialect becoming known as Norman, Normaund or Norman French, an important literary language",
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia"
+      ],
+      "response_time": 29.366385221481323,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What part of France were the Normans located?",
+      "ground_truth": "north",
+      "all_answers": [
+        "north",
+        "the north",
+        "north"
+      ],
+      "answer": " Neustria",
+      "sources": [
+        {
+          "content": "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the n",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The Normans thereafter adopted the growing feudal doctrines of the rest of France, and worked them into a functional hierarchical system in both Normandy and in England. The new Norman rulers were cul",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal prop",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia",
+        ". The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the northern part of present-day Upper Normandy down to the river Seine, but the Duchy would eventually extend west beyond the Seine. The territory was roughly equivalent to the old province of Rouen, and reproduced the Roman administrative structure of Gallia Lugdunensis II (part of the former Gallia Lugdunensis).",
+        "The Normans thereafter adopted the growing feudal doctrines of the rest of France, and worked them into a functional hierarchical system in both Normandy and in England. The new Norman rulers were culturally and ethnically distinct from the old French aristocracy, most of whom traced their lineage to Franks of the Carolingian dynasty. Most Norman knights remained poor and land-hungry, and by 1066 Normandy had been exporting fighting horsemen for more than a generation",
+        "In the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria"
+      ],
+      "response_time": 55.58049821853638,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was one of the Norman's major exports?",
+      "ground_truth": "fighting horsemen",
+      "all_answers": [
+        "fighting horsemen",
+        "fighting horsemen",
+        "fighting horsemen"
+      ],
+      "answer": " fighting horsemen",
+      "sources": [
+        {
+          "content": "The Normans thereafter adopted the growing feudal doctrines of the rest of France, and worked them into a functional hierarchical system in both Normandy and in England. The new Norman rulers were cul",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans thereafter adopted the growing feudal doctrines of the rest of France, and worked them into a functional hierarchical system in both Normandy and in England. The new Norman rulers were culturally and ethnically distinct from the old French aristocracy, most of whom traced their lineage to Franks of the Carolingian dynasty. Most Norman knights remained poor and land-hungry, and by 1066 Normandy had been exporting fighting horsemen for more than a generation"
+      ],
+      "response_time": 20.7985680103302,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the Normans' main enemy in Italy, the Byzantine Empire and Armenia?",
+      "ground_truth": "Seljuk Turks",
+      "all_answers": [
+        "Seljuk Turks",
+        "the Pechenegs, the Bulgars, and especially the Seljuk Turks",
+        "the Seljuk Turks"
+      ],
+      "answer": " Seljuk Turks",
+      "sources": [
+        {
+          "content": "Soon after the Normans began to enter Italy, they entered the Byzantine Empire and then Armenia, fighting against the Pechenegs, the Bulgars, and especially the Seljuk Turks. Norman mercenaries were f",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart.",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". From 1073 to 1074, 8,000 of the 20,000 troops of the Armenian general Philaretus Brachamius were Normans—formerly of Oursel—led by Raimbaud. They even lent their ethnicity to the name of their castl",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Norman adventurers founded the Kingdom of Sicily under Roger II after conquering southern Italy on the Saracens and Byzantines, and an expedition on behalf of their duke, William the Conqueror, led ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Soon after the Normans began to enter Italy, they entered the Byzantine Empire and then Armenia, fighting against the Pechenegs, the Bulgars, and especially the Seljuk Turks. Norman mercenaries were first encouraged to come to the south by the Lombards to act against the Byzantines, but they soon fought in Byzantine service in Sicily. They were prominent alongside Varangian and Lombard contingents in the Sicilian campaign of George Maniaces in 1038–40",
+        ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart.",
+        ". From 1073 to 1074, 8,000 of the 20,000 troops of the Armenian general Philaretus Brachamius were Normans—formerly of Oursel—led by Raimbaud. They even lent their ethnicity to the name of their castle: Afranji, meaning \"Franks.\" The known trade between Amalfi and Antioch and between Bari and Tarsus may be related to the presence of Italo-Normans in those cities while Amalfi and Bari were under Norman rule in Italy.",
+        ". Norman adventurers founded the Kingdom of Sicily under Roger II after conquering southern Italy on the Saracens and Byzantines, and an expedition on behalf of their duke, William the Conqueror, led to the Norman conquest of England at the Battle of Hastings in 1066"
+      ],
+      "response_time": 47.08796668052673,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When did Herve serve as a Byzantine general?",
+      "ground_truth": "1050s",
+      "all_answers": [
+        "1050s",
+        "in the 1050s",
+        "in the 1050s"
+      ],
+      "answer": " 1050s",
+      "sources": [
+        {
+          "content": "One of the first Norman mercenaries to serve as a Byzantine general was Hervé in the 1050s. By then however, there were already Norman mercenaries serving as far away as Trebizond and Georgia. They we",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "One of the first Norman mercenaries to serve as a Byzantine general was Hervé in the 1050s. By then however, there were already Norman mercenaries serving as far away as Trebizond and Georgia. They were based at Malatya and Edessa, under the Byzantine duke of Antioch, Isaac Komnenos. In the 1060s, Robert Crispin led the Normans of Edessa against the Turks"
+      ],
+      "response_time": 20.865994215011597,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When did Robert Crispin go up against the Turks?",
+      "ground_truth": "1060s",
+      "all_answers": [
+        "1060s",
+        "In the 1060s",
+        "In the 1060s"
+      ],
+      "answer": " 1060s",
+      "sources": [
+        {
+          "content": "One of the first Norman mercenaries to serve as a Byzantine general was Hervé in the 1050s. By then however, there were already Norman mercenaries serving as far away as Trebizond and Georgia. They we",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "One of the first Norman mercenaries to serve as a Byzantine general was Hervé in the 1050s. By then however, there were already Norman mercenaries serving as far away as Trebizond and Georgia. They were based at Malatya and Edessa, under the Byzantine duke of Antioch, Isaac Komnenos. In the 1060s, Robert Crispin led the Normans of Edessa against the Turks"
+      ],
+      "response_time": 10.806952476501465,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who ruined Roussel de Bailleul's plans for an independent state?",
+      "ground_truth": "Alexius Komnenos",
+      "all_answers": [
+        "Alexius Komnenos",
+        "Alexius Komnenos",
+        "Alexius Komnenos"
+      ],
+      "answer": " Alexius Komnenos",
+      "sources": [
+        {
+          "content": ". Roussel de Bailleul even tried to carve out an independent state in Asia Minor with support from the local population, but he was stopped by the Byzantine general Alexius Komnenos.",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". Roussel de Bailleul even tried to carve out an independent state in Asia Minor with support from the local population, but he was stopped by the Byzantine general Alexius Komnenos."
+      ],
+      "response_time": 16.217358827590942,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was the name of the Norman castle?",
+      "ground_truth": "Afranji",
+      "all_answers": [
+        "Afranji",
+        "Afranji",
+        "Afranji"
+      ],
+      "answer": " Afranji",
+      "sources": [
+        {
+          "content": ". From 1073 to 1074, 8,000 of the 20,000 troops of the Armenian general Philaretus Brachamius were Normans—formerly of Oursel—led by Raimbaud. They even lent their ethnicity to the name of their castl",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". From 1073 to 1074, 8,000 of the 20,000 troops of the Armenian general Philaretus Brachamius were Normans—formerly of Oursel—led by Raimbaud. They even lent their ethnicity to the name of their castle: Afranji, meaning \"Franks.\" The known trade between Amalfi and Antioch and between Bari and Tarsus may be related to the presence of Italo-Normans in those cities while Amalfi and Bari were under Norman rule in Italy."
+      ],
+      "response_time": 22.291393280029297,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the leader when the Franks entered the Euphrates valley?",
+      "ground_truth": "Oursel",
+      "all_answers": [
+        "Oursel",
+        "Oursel",
+        "Oursel"
+      ],
+      "answer": " Oursel",
+      "sources": [
+        {
+          "content": "Some Normans joined Turkish forces to aid in the destruction of the Armenians vassal-states of Sassoun and Taron in far eastern Anatolia. Later, many took up service with the Armenian state further so",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Some Normans joined Turkish forces to aid in the destruction of the Armenians vassal-states of Sassoun and Taron in far eastern Anatolia. Later, many took up service with the Armenian state further south in Cilicia and the Taurus Mountains. A Norman named Oursel led a force of \"Franks\" into the upper Euphrates valley in northern Syria"
+      ],
+      "response_time": 18.07661247253418,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who did the Normans team up with in Anatolia?",
+      "ground_truth": "Turkish forces",
+      "all_answers": [
+        "Turkish forces",
+        "Turkish forces",
+        "Turkish forces"
+      ],
+      "answer": " Turkish forces",
+      "sources": [
+        {
+          "content": "Some Normans joined Turkish forces to aid in the destruction of the Armenians vassal-states of Sassoun and Taron in far eastern Anatolia. Later, many took up service with the Armenian state further so",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart.",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Some Normans joined Turkish forces to aid in the destruction of the Armenians vassal-states of Sassoun and Taron in far eastern Anatolia. Later, many took up service with the Armenian state further south in Cilicia and the Taurus Mountains. A Norman named Oursel led a force of \"Franks\" into the upper Euphrates valley in northern Syria",
+        ". Many Normans of Italy, France and England eventually served as avid Crusaders under the Italo-Norman prince Bohemund I and the Anglo-Norman king Richard the Lion-Heart."
+      ],
+      "response_time": 15.378556489944458,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What were the origins of the Raouliii family?",
+      "ground_truth": "Norman mercenary",
+      "all_answers": [
+        "Norman mercenary",
+        "an Italo-Norman named Raoul",
+        "descended from an Italo-Norman named Raoul"
+      ],
+      "answer": " Italo-Norman",
+      "sources": [
+        {
+          "content": "Several families of Byzantine Greece were of Norman mercenary origin during the period of the Comnenian Restoration, when Byzantine emperors were seeking out western European warriors. The Raoulii wer",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Several families of Byzantine Greece were of Norman mercenary origin during the period of the Comnenian Restoration, when Byzantine emperors were seeking out western European warriors. The Raoulii were descended from an Italo-Norman named Raoul, the Petraliphae were descended from a Pierre d'Aulps, and that group of Albanian clans known as the Maniakates were descended from Normans who served under George Maniaces in the Sicilian expedition of 1038."
+      ],
+      "response_time": 21.814233779907227,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was the name of the count of Apulia ",
+      "ground_truth": "Robert Guiscard",
+      "all_answers": [
+        "Robert Guiscard",
+        "Robert Guiscard",
+        "Robert Guiscard"
+      ],
+      "answer": " Robert",
+      "sources": [
+        {
+          "content": "Robert Guiscard, an other Norman adventurer previously elevated to the dignity of count of Apulia as the result of his military successes, ultimately drove the Byzantines out of southern Italy. Having",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "Robert Guiscard, an other Norman adventurer previously elevated to the dignity of count of Apulia as the result of his military successes, ultimately drove the Byzantines out of southern Italy. Having obtained the consent of pope Gregory VII and acting as his vassal, Robert continued his campaign conquering the Balkan peninsula as a foothold for western feudal lords and the Catholic Church"
+      ],
+      "response_time": 18.45522975921631,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When did Dyrrachium  fall to the Normans?",
+      "ground_truth": "1082",
+      "all_answers": [
+        "1082",
+        "February 1082",
+        "February 1082"
+      ],
+      "answer": " 1082",
+      "sources": [
+        {
+          "content": "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time la",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Forced to retreat, Alexius ceded the command to a high Albanian official named Comiscortes in the service of Byzantium. The city's garrison resisted until February 1082, when Dyrrachium was betrayed",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Normans were now free to penetrate into the hinterland; they took Ioannina and some minor cities in southwestern Macedonia and Thessaly before appearing at the gates of Thessalonica. Dissension ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands.",
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho",
+        ". Forced to retreat, Alexius ceded the command to a high Albanian official named Comiscortes in the service of Byzantium. The city's garrison resisted until February 1082, when Dyrrachium was betrayed to the Normans by the Venetian and Amalfitan merchants who had settled there",
+        ". The Normans were now free to penetrate into the hinterland; they took Ioannina and some minor cities in southwestern Macedonia and Thessaly before appearing at the gates of Thessalonica. Dissension among the high ranks coerced the Normans to retreat to Italy. They lost Dyrrachium, Valona, and Butrint in 1085, after the death of Robert."
+      ],
+      "response_time": 46.267802715301514,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "How many men were in Robert's army?",
+      "ground_truth": "30,000",
+      "all_answers": [
+        "30,000",
+        "30,000",
+        "30,000"
+      ],
+      "answer": " 30,000",
+      "sources": [
+        {
+          "content": ". After allying himself with Croatia and the Catholic cities of Dalmatia, in 1081 he led an army of 30,000 men in 300 ships landing on the southern shores of Albania, capturing Valona, Kanina, Jericho",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". After allying himself with Croatia and the Catholic cities of Dalmatia, in 1081 he led an army of 30,000 men in 300 ships landing on the southern shores of Albania, capturing Valona, Kanina, Jericho (Orikumi), and reaching Butrint after numerous pillages. They joined the fleet that had previously conquered Corfu and attacked Dyrrachium from land and sea, devastating everything along the way"
+      ],
+      "response_time": 21.93718647956848,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Where did the Normans and Byzantines sign the peace treaty?",
+      "ground_truth": "Deabolis",
+      "all_answers": [
+        "Deabolis",
+        "Deabolis",
+        "Deabolis"
+      ],
+      "answer": " Deabolis",
+      "sources": [
+        {
+          "content": ". This time, the Albanians sided with the Normans, dissatisfied by the heavy taxes the Byzantines had imposed upon them. With their help, the Normans secured the Arbanon passes and opened their way to",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". This time, the Albanians sided with the Normans, dissatisfied by the heavy taxes the Byzantines had imposed upon them. With their help, the Normans secured the Arbanon passes and opened their way to Dibra. The lack of supplies, disease and Byzantine resistance forced Bohemond to retreat from his campaign and sign a peace treaty with the Byzantines in the city of Deabolis."
+      ],
+      "response_time": 19.149331092834473,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was Robert's son?",
+      "ground_truth": "Bohemond",
+      "all_answers": [
+        "Bohemond",
+        "Bohemond",
+        "Bohemond"
+      ],
+      "answer": " Bohemond",
+      "sources": [
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho"
+      ],
+      "response_time": 18.754416704177856,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What river was Petrela located by?",
+      "ground_truth": "Deabolis",
+      "all_answers": [
+        "Deabolis",
+        "the river Deabolis",
+        "Deabolis"
+      ],
+      "answer": " Deabolis",
+      "sources": [
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho"
+      ],
+      "response_time": 9.397159337997437,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When did the Normans attack Dyrrachium?",
+      "ground_truth": "1185",
+      "all_answers": [
+        "1185",
+        "in 1185",
+        "1185"
+      ],
+      "answer": " 1082",
+      "sources": [
+        {
+          "content": "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time la",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Forced to retreat, Alexius ceded the command to a high Albanian official named Comiscortes in the service of Byzantium. The city's garrison resisted until February 1082, when Dyrrachium was betrayed",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Normans were now free to penetrate into the hinterland; they took Ioannina and some minor cities in southwestern Macedonia and Thessaly before appearing at the gates of Thessalonica. Dissension ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands.",
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho",
+        ". Forced to retreat, Alexius ceded the command to a high Albanian official named Comiscortes in the service of Byzantium. The city's garrison resisted until February 1082, when Dyrrachium was betrayed to the Normans by the Venetian and Amalfitan merchants who had settled there",
+        ". The Normans were now free to penetrate into the hinterland; they took Ioannina and some minor cities in southwestern Macedonia and Thessaly before appearing at the gates of Thessalonica. Dissension among the high ranks coerced the Normans to retreat to Italy. They lost Dyrrachium, Valona, and Butrint in 1085, after the death of Robert."
+      ],
+      "response_time": 45.352099895477295,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was the naval base called?",
+      "ground_truth": "Dyrrachium",
+      "all_answers": [
+        "Dyrrachium",
+        "Dyrrachium",
+        "Dyrrachium"
+      ],
+      "answer": " Dyrrachium",
+      "sources": [
+        {
+          "content": "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time la",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands."
+      ],
+      "response_time": 10.249708652496338,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Where was Dyrrachium located?",
+      "ground_truth": "the Adriatic",
+      "all_answers": [
+        "the Adriatic",
+        "the Adriatic",
+        "Adriatic"
+      ],
+      "answer": " Unanswerable (Dyrrachium is mentioned, but its location is not specified in the context)",
+      "sources": [
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho"
+      ],
+      "response_time": 25.226922512054443,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who did Emma Marry?",
+      "ground_truth": "King Ethelred II",
+      "all_answers": [
+        "King Ethelred II",
+        "Ethelred II",
+        "King Ethelred II"
+      ],
+      "answer": " King Ethelred II",
+      "sources": [
+        {
+          "content": "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England across the English Channel. This relationship eventually produced closer ties of blood through the marriage of Emma, sister of Duke Richard II of Normandy, and King Ethelred II of England. Because of this, Ethelred fled to Normandy in 1013, when he was forced from his kingdom by Sweyn Forkbeard"
+      ],
+      "response_time": 21.00604248046875,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was Emma's brother?",
+      "ground_truth": "Duke Richard II",
+      "all_answers": [
+        "Duke Richard II",
+        "Duke Richard II",
+        "Duke Richard II"
+      ],
+      "answer": " Duke Richard II",
+      "sources": [
+        {
+          "content": "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England across the English Channel. This relationship eventually produced closer ties of blood through the marriage of Emma, sister of Duke Richard II of Normandy, and King Ethelred II of England. Because of this, Ethelred fled to Normandy in 1013, when he was forced from his kingdom by Sweyn Forkbeard"
+      ],
+      "response_time": 9.200956344604492,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "To where did Ethelred flee?",
+      "ground_truth": "Normandy",
+      "all_answers": [
+        "Normandy",
+        "Normandy",
+        "Normandy"
+      ],
+      "answer": " Normandy",
+      "sources": [
+        {
+          "content": "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England across the English Channel. This relationship eventually produced closer ties of blood through the marriage of Emma, sister of Duke Richard II of Normandy, and King Ethelred II of England. Because of this, Ethelred fled to Normandy in 1013, when he was forced from his kingdom by Sweyn Forkbeard"
+      ],
+      "response_time": 9.050081014633179,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who kicked Ethelred out?",
+      "ground_truth": "Sweyn Forkbeard",
+      "all_answers": [
+        "Sweyn Forkbeard",
+        "Sweyn Forkbeard",
+        "Sweyn Forkbeard"
+      ],
+      "answer": " Sweyn Forkbeard",
+      "sources": [
+        {
+          "content": "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans were in contact with England from an early date. Not only were their original Viking brethren still ravaging the English coasts, they occupied most of the important ports opposite England across the English Channel. This relationship eventually produced closer ties of blood through the marriage of Emma, sister of Duke Richard II of Normandy, and King Ethelred II of England. Because of this, Ethelred fled to Normandy in 1013, when he was forced from his kingdom by Sweyn Forkbeard"
+      ],
+      "response_time": 12.689063549041748,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was Edward the Confessor's half-brother?",
+      "ground_truth": "Harthacnut",
+      "all_answers": [
+        "Harthacnut",
+        "Harthacnut",
+        "Harthacnut"
+      ],
+      "answer": " Harthacnut",
+      "sources": [
+        {
+          "content": "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman c",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman counsellors and fighters, some of whom established an English cavalry force. This concept never really took root, but it is a typical example of the attitudes of Edward. He appointed Robert of Jumièges archbishop of Canterbury and made Ralph the Timid earl of Hereford"
+      ],
+      "response_time": 21.430415868759155,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When did Edward return?",
+      "ground_truth": "1041",
+      "all_answers": [
+        "1041",
+        "in 1041",
+        "1041"
+      ],
+      "answer": " 1041",
+      "sources": [
+        {
+          "content": "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman c",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman counsellors and fighters, some of whom established an English cavalry force. This concept never really took root, but it is a typical example of the attitudes of Edward. He appointed Robert of Jumièges archbishop of Canterbury and made Ralph the Timid earl of Hereford"
+      ],
+      "response_time": 10.0227530002594,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who did Edward make archbishop of Canterbury?",
+      "ground_truth": "Robert of Jumièges",
+      "all_answers": [
+        "Robert of Jumièges",
+        "Robert of Jumièges",
+        "Robert of Jumièges"
+      ],
+      "answer": " Robert of Jumièges",
+      "sources": [
+        {
+          "content": "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman c",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "When finally Edward the Confessor returned from his father's refuge in 1041, at the invitation of his half-brother Harthacnut, he brought with him a Norman-educated mind. He also brought many Norman counsellors and fighters, some of whom established an English cavalry force. This concept never really took root, but it is a typical example of the attitudes of Edward. He appointed Robert of Jumièges archbishop of Canterbury and made Ralph the Timid earl of Hereford"
+      ],
+      "response_time": 10.877525568008423,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Where did Harold II die?",
+      "ground_truth": "Battle of Hastings",
+      "all_answers": [
+        "Battle of Hastings",
+        "the Battle of Hastings",
+        "at the Battle of Hastings"
+      ],
+      "answer": " Hastings",
+      "sources": [
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent"
+      ],
+      "response_time": 19.439534902572632,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who killed Harold II? ",
+      "ground_truth": "William II",
+      "all_answers": [
+        "William II",
+        "Duke William II",
+        "Duke William II"
+      ],
+      "answer": " Duke William II",
+      "sources": [
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent"
+      ],
+      "response_time": 9.482594966888428,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "When was the Battle of Hastings?",
+      "ground_truth": "1066",
+      "all_answers": [
+        "1066",
+        "In 1066",
+        "1066"
+      ],
+      "answer": " 1066",
+      "sources": [
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent"
+      ],
+      "response_time": 13.68662166595459,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was the ruling class ahead of the Normans?",
+      "ground_truth": "Anglo-Saxons",
+      "all_answers": [
+        "Anglo-Saxons",
+        "the Anglo-Saxons",
+        "Anglo-Saxons"
+      ],
+      "answer": " Anglo-Saxons",
+      "sources": [
+        {
+          "content": "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of Eng",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "In 1066, Duke William II of Normandy conquered England killing King Harold II at the Battle of Hastings. The invading Normans and their descendants replaced the Anglo-Saxons as the ruling class of England. The nobility of England were part of a single Normans culture and many had lands on both sides of the channel. Early Norman kings of England, as Dukes of Normandy, owed homage to the King of France for their land on the continent"
+      ],
+      "response_time": 11.436851739883423,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What was the Anglo-Norman language's final form?",
+      "ground_truth": "Modern English",
+      "all_answers": [
+        "Modern English",
+        "Modern English",
+        "Modern English"
+      ],
+      "answer": " Modern English",
+      "sources": [
+        {
+          "content": ". The Norman language was forged by the adoption of the indigenous langue d'oïl branch of Romance by a Norse-speaking ruling class, and it developed into the regional language that survives today.",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". The Anglo-Norman language was eventually absorbed into the Anglo-Saxon language of their subjects (see Old English) and influenced it, helping (along with the Norse language of the earlier Anglo-Nor",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        ". The Norman language was forged by the adoption of the indigenous langue d'oïl branch of Romance by a Norse-speaking ruling class, and it developed into the regional language that survives today.",
+        ". The Anglo-Norman language was eventually absorbed into the Anglo-Saxon language of their subjects (see Old English) and influenced it, helping (along with the Norse language of the earlier Anglo-Norse settlers and the Latin used by the church) in the development of Middle English. It in turn evolved into Modern English."
+      ],
+      "response_time": 26.441861391067505,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "In what year did the Norman's invade at Bannow Bay?",
+      "ground_truth": "1169",
+      "all_answers": [
+        "1169",
+        "1169",
+        "1169"
+      ],
+      "answer": " 1169",
+      "sources": [
+        {
+          "content": "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came to be subsumed into Irish culture to the point that it has been said that they became \"more Irish than the Irish themselves.\" The Normans settled mostly in an area in the east of Ireland, later known as the Pale, and also built many fine castles and settlements, including Trim Castle and Dublin Castle"
+      ],
+      "response_time": 23.462084770202637,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What country did the Normans invade in 1169?",
+      "ground_truth": "Ireland",
+      "all_answers": [
+        "Ireland",
+        "Ireland",
+        "Ireland"
+      ],
+      "answer": " Ireland",
+      "sources": [
+        {
+          "content": "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time la",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the t",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came to be subsumed into Irish culture to the point that it has been said that they became \"more Irish than the Irish themselves.\" The Normans settled mostly in an area in the east of Ireland, later known as the Pale, and also built many fine castles and settlements, including Trim Castle and Dublin Castle",
+        "The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands.",
+        "A few years after the First Crusade, in 1107, the Normans under the command of Bohemond, Robert's son, landed in Valona and besieged Dyrrachium using the most sophisticated military equipment of the time, but to no avail. Meanwhile, they occupied Petrela, the citadel of Mili at the banks of the river Deabolis, Gllavenica (Ballsh), Kanina and Jericho"
+      ],
+      "response_time": 28.126453399658203,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "What culture did the Normans combine with in Ireland?",
+      "ground_truth": "Irish",
+      "all_answers": [
+        "Irish",
+        "Irish",
+        "Irish"
+      ],
+      "answer": " Irish culture",
+      "sources": [
+        {
+          "content": "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came ",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Both cultures intermixed, borrowing from each other's language, culture and outlook. Norman descendants today can be recognised by their surnames. Names such as French, (De) Roche, Devereux, D'Arcy,",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Norman cultural and military influence spread from these new European centres to the Crusader states of the Near East, where their prince Bohemond I founded the Principality of Antioch in the Levant",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        },
+        {
+          "content": ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. Th",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "The Normans had a profound effect on Irish culture and history after their invasion at Bannow Bay in 1169. Initially the Normans maintained a distinct culture and ethnicity. Yet, with time, they came to be subsumed into Irish culture to the point that it has been said that they became \"more Irish than the Irish themselves.\" The Normans settled mostly in an area in the east of Ireland, later known as the Pale, and also built many fine castles and settlements, including Trim Castle and Dublin Castle",
+        ". Both cultures intermixed, borrowing from each other's language, culture and outlook. Norman descendants today can be recognised by their surnames. Names such as French, (De) Roche, Devereux, D'Arcy, Treacy and Lacy are particularly common in the southeast of Ireland, especially in the southern part of County Wexford where the first Norman settlements were established. Other Norman names such as Furlong predominate there",
+        ". Norman cultural and military influence spread from these new European centres to the Crusader states of the Near East, where their prince Bohemond I founded the Principality of Antioch in the Levant, to Scotland and Wales in Great Britain, to Ireland, and to the coasts of north Africa and the Canary Islands.",
+        ". Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. The distinct cultural and ethnic identity of the Normans emerged initially in the first half of the 10th century, and it continued to evolve over the succeeding centuries."
+      ],
+      "response_time": 34.11216950416565,
+      "title": "Normans",
+      "error": false
+    },
+    {
+      "question": "Who was Margaret's brother?",
+      "ground_truth": "Edgar",
+      "all_answers": [
+        "Edgar",
+        "Edgar",
+        "Edgar Atheling"
+      ],
+      "answer": " Edgar",
+      "sources": [
+        {
+          "content": "One of the claimants of the English throne opposing William the Conqueror, Edgar Atheling, eventually fled to Scotland. King Malcolm III of Scotland married Edgar's sister Margaret, and came into oppo",
+          "source": "data/documents\\squad_v2_contexts.txt"
+        }
+      ],
+      "contexts": [
+        "One of the claimants of the English throne opposing William the Conqueror, Edgar Atheling, eventually fled to Scotland. King Malcolm III of Scotland married Edgar's sister Margaret, and came into opposition to William who had already disputed Scotland's southern borders. William invaded Scotland in 1072, riding as far as Abernethy where he met up with his fleet of ships"
+      ],
+      "response_time": 18.112200260162354,
+      "title": "Normans",
+      "error": false
+    }
+  ]
+}
