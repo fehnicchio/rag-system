@@ -4,6 +4,8 @@ import logging
 import re
 import time
 
+from src.utils import get_document_category, GENERAL_CATEGORY
+
 logger = logging.getLogger(__name__)
 
 # Respostas quando nenhum trecho relevante é encontrado. Os textos de
@@ -147,6 +149,7 @@ class RAGChain:
         max_tokens=500,
         model_name='mistral',
         knowledge_mode='docs_only',
+        documents_path='data/documents',
     ):
         """
         Args:
@@ -162,6 +165,7 @@ class RAGChain:
         self.retriever      = retriever
         self.temperature    = temperature
         self.max_tokens     = max_tokens
+        self.documents_path = documents_path
 
         logger.info(f"Inicializando LLM: model={model_name} | mode={knowledge_mode}")
         self._load_llm(model_name)
@@ -248,10 +252,35 @@ class RAGChain:
             block += f"User: {t['question']}\nAssistant: {answer}\n"
         return block
 
-    def _prepare(self, question: str, mode: str, chat_history) -> tuple:
+    def _filter_by_category(self, docs: list, allowed_categories) -> list:
+        """
+        Remove chunks de categorias (subpastas) que o usuário não pode ver.
+
+        allowed_categories=None → sem filtro (admin: acesso total).
+        Documentos soltos na raiz de data/documents/ (GENERAL_CATEGORY) são
+        sempre liberados. O retriever já filtra antes do reranker; isto é uma
+        segunda trava, para nunca entregar ao LLM um trecho restrito.
+        """
+        if allowed_categories is None:
+            return docs
+        allowed = set(allowed_categories) | {GENERAL_CATEGORY}
+        kept = [
+            d for d in docs
+            if get_document_category(d.metadata.get("source", ""), self.documents_path) in allowed
+        ]
+        if len(kept) < len(docs):
+            logger.warning(f"🔒 {len(docs) - len(kept)} chunk(s) restrito(s) removido(s) após o reranker")
+        return kept
+
+    def _prepare(self, question: str, mode: str, chat_history, allowed_categories=None) -> tuple:
         """Retrieval + montagem do prompt. Retorna (prompt, docs, segundos_retrieval)."""
         t0 = time.perf_counter()
-        docs = self.retriever.invoke(question)          # FAISS + reranker
+        if allowed_categories is None:
+            docs = self.retriever.invoke(question)          # FAISS + reranker
+        else:
+            # Filtro de categoria antes do reranker (ver RAGSystem)
+            docs = self.retriever.invoke(question, allowed_categories=allowed_categories)
+        docs = self._filter_by_category(docs, allowed_categories)
         retrieval_sec = time.perf_counter() - t0
 
         context  = "\n\n---\n\n".join(doc.page_content for doc in docs)
@@ -260,7 +289,9 @@ class RAGChain:
         template = PROMPTS.get(mode, PROMPTS['hybrid'])
         prompt = template.format(
             rules_block    = self._build_rules_block(),
-            examples_block = self._build_examples_block(),
+            # Exemplos aprendidos são perguntas e respostas reais de outros
+            # usuários — podem citar documentos restritos. Só para acesso total.
+            examples_block = self._build_examples_block() if allowed_categories is None else "",
             history_block  = self._build_history_block(chat_history),
             context        = context,
             question       = question,
@@ -277,7 +308,8 @@ class RAGChain:
             for doc in docs
         ]
 
-    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
+    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None,
+              allowed_categories: list = None) -> dict:
         """
         Faz uma pergunta ao RAG.
 
@@ -285,6 +317,7 @@ class RAGChain:
             question:       Pergunta do usuário
             knowledge_mode: Sobrescreve o modo padrão se informado
             chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
+            allowed_categories: Categorias que o usuário pode ver (None = sem restrição)
 
         Returns:
             {"answer": str, "sources": list[dict], "contexts": list[str],
@@ -296,7 +329,7 @@ class RAGChain:
         logger.info(f"Processando: '{question[:80]}' | modelo={self.model_name} | modo={mode}")
 
         try:
-            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
+            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history, allowed_categories)
 
             if not docs and mode != 'hybrid':
                 # Nada relevante nos documentos: no hybrid o modelo ainda pode
@@ -341,7 +374,8 @@ class RAGChain:
                 "timings": {},
             }
 
-    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
+    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None,
+                     allowed_categories: list = None):
         """
         Versão em streaming de query(). Gera eventos (dicts):
           {"type": "token", "text": "..."}                  — pedaço da resposta
@@ -352,7 +386,7 @@ class RAGChain:
         logger.info(f"Processando (stream): '{question[:80]}' | modelo={self.model_name} | modo={mode}")
 
         try:
-            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
+            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history, allowed_categories)
 
             if not docs and mode != 'hybrid':
                 logger.info("Sem contexto relevante — resposta 'não encontrei' sem chamar o LLM")

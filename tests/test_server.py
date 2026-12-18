@@ -24,6 +24,8 @@ from server import app
 from src.cache.cache_manager import CacheManager
 from src.database.models import RAGDatabase
 
+from src.auth import auth_manager
+
 client = TestClient(app)
 _REAL_REBUILD = server._rebuild_after_sync
 
@@ -32,6 +34,10 @@ _REAL_REBUILD = server._rebuild_after_sync
 
 @pytest.fixture(autouse=True)
 def isolated_state(tmp_path, monkeypatch):
+    # Segredo dos tokens em tmp (não cria data/.secret_key no repositório)
+    monkeypatch.setattr(auth_manager, "SECRET_KEY_FILE", tmp_path / ".secret_key")
+    monkeypatch.setattr(auth_manager, "_SECRET", None)
+    monkeypatch.setenv("ADMIN_PASSWORD", "senha-admin-123")
     """Banco, cache e documentos em tmp; rebuild desligado."""
     docs = tmp_path / "documents"
     docs.mkdir()
@@ -40,6 +46,10 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(server.state, "cache", CacheManager(cache_db=str(tmp_path / "cache.db")))
     monkeypatch.setattr(server.state, "rag_system", None)
     monkeypatch.setattr(server.state, "rebuild_status", "idle")
+    monkeypatch.setattr(server.state, "chat_histories", {})
+    # Os testes rodam como o admin criado no banco temporário
+    monkeypatch.setitem(client.headers, "Authorization",
+                        "Bearer " + auth_manager.create_token("admin", "admin"))
     monkeypatch.setattr(server, "_rebuild_after_sync", lambda source="sync": None)
     yield docs
 
@@ -269,12 +279,12 @@ class TestQuery:
             def get_status(self):
                 return {"system_ready": True}
 
-            def query(self, question, knowledge_mode=None, chat_history=None):
+            def query(self, question, knowledge_mode=None, chat_history=None, **kwargs):
                 received["history"] = chat_history
                 return {"answer": "resposta", "sources": []}
 
         server.state.rag_system = _Rag()
-        server.state.chat_history = [{"question": "antes", "answer": "x"}]
+        server.state.chat_histories["admin"] = [{"question": "antes", "answer": "x"}]
         try:
             response = client.post(
                 "/api/query", json={"question": "agora", "use_cache": False}
@@ -282,7 +292,7 @@ class TestQuery:
             assert response.status_code == 200
             assert received["history"] == [{"question": "antes", "answer": "x"}]
         finally:
-            server.state.chat_history = []
+            server.state.chat_histories.clear()
 
 
 # ── Streaming ─────────────────────────────────────────────────────────────────
@@ -297,7 +307,7 @@ class _StreamingRag:
     def get_status(self):
         return {"system_ready": True}
 
-    def query_stream(self, question, knowledge_mode=None, chat_history=None):
+    def query_stream(self, question, knowledge_mode=None, chat_history=None, **kwargs):
         yield from self._events
 
 
@@ -333,12 +343,11 @@ class TestQueryStream:
             {"type": "token", "text": "par"},
             {"type": "error", "detail": "Ollama fora do ar"},
         ]))
-        monkeypatch.setattr(server.state, "chat_history", [])
         events = _read_ndjson(client.post("/api/query/stream", json={"question": "oi"}))
 
         assert events[-1] == {"type": "error", "detail": "Ollama fora do ar"}
         assert server.state.cache.get_statistics()["cached_responses"] == 0
-        assert server.state.chat_history == []
+        assert server.state.chat_histories.get("admin", []) == []
 
     def test_stream_serves_cache_hit_as_single_done(self, monkeypatch):
         monkeypatch.setattr(server.state, "rag_system", _StreamingRag([]))
@@ -365,7 +374,7 @@ def test_query_error_returns_503_and_is_not_cached(monkeypatch):
         def get_status(self):
             return {"system_ready": True}
 
-        def query(self, question, knowledge_mode=None, chat_history=None):
+        def query(self, question, knowledge_mode=None, chat_history=None, **kwargs):
             return {"answer": "Desculpe, ocorreu um erro: connection refused",
                     "sources": [], "error": True}
 

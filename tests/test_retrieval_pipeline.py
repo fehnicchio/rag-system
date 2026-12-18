@@ -119,7 +119,7 @@ class TestChatHistory:
         calls = {}
 
         class _Chain:
-            def query(self, question, knowledge_mode=None, chat_history=None):
+            def query(self, question, knowledge_mode=None, chat_history=None, allowed_categories=None):
                 calls["history"] = chat_history
                 return {"answer": "ok", "sources": []}
 
@@ -614,3 +614,59 @@ def test_concise_refusal_is_normalized(chain):
             return "Unanswerable (Dyrrachium is mentioned, but its location is not specified)"
     chain.llm = _LLM()
     assert chain.query("Where was Dyrrachium?", knowledge_mode="concise")["answer"] == "unanswerable"
+
+
+# ── 19. Multiusuário: filtro antes do reranker e exemplos aprendidos ─────────
+
+def test_category_filter_runs_before_reranker(tmp_path):
+    """
+    Antes o filtro rodava depois do reranker: se os top_k fossem restritos,
+    o usuário ficava sem nenhum trecho, mesmo havendo trechos permitidos.
+    """
+    docs_dir = tmp_path / "documents"
+    restricted = [Document(page_content=f"r{i}", metadata={"source": str(docs_dir / "rh" / f"r{i}.txt")})
+                  for i in range(4)]
+    allowed = [Document(page_content="a", metadata={"source": str(docs_dir / "fraude" / "a.txt")}),
+               Document(page_content="g", metadata={"source": str(docs_dir / "geral.txt")})]
+
+    class _Ret:
+        def invoke(self, q):
+            return restricted + allowed          # restritos vêm primeiro
+
+    class _Rerank:
+        def rerank(self, q, candidates, top_k):
+            self.seen = candidates
+            return candidates[:top_k]
+
+    rr = _Rerank()
+    rag = RAGSystem.__new__(RAGSystem)
+    retriever = rag._create_reranking_retriever(_Ret(), rr, 2, restricted_retriever=_Ret(),
+                                                documents_path=str(docs_dir))
+
+    result = retriever.invoke("q", allowed_categories=["fraude"])
+    assert [d.page_content for d in result] == ["a", "g"]
+    assert all("rh" not in d.metadata["source"] for d in rr.seen)
+    # Sem restrição (admin): sem filtro
+    assert len(retriever.invoke("q")) == 2 and rr.seen[0].page_content == "r0"
+
+
+def test_learned_examples_not_shown_to_restricted_users(chain):
+    class _Store:
+        def load_rules(self):
+            return []
+
+        def load_examples(self, limit):
+            return [{"question": "casos de fraude?", "good_answer": "CONTEUDO-RESTRITO"}]
+
+    chain.learning_store = _Store()
+    chain.documents_path = "data/documents"
+
+    class _Ret:
+        def invoke(self, q, allowed_categories=None):
+            return [Document(page_content="contexto", metadata={"source": "data/documents/geral.txt"})]
+    chain.retriever = _Ret()
+
+    chain.query("pergunta", allowed_categories=["rh"])
+    assert "CONTEUDO-RESTRITO" not in chain.llm.prompt
+    chain.query("pergunta")                       # admin
+    assert "CONTEUDO-RESTRITO" in chain.llm.prompt

@@ -6,7 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.utils import load_config, ensure_directories_exist, list_documents
+from src.utils import (
+    load_config, ensure_directories_exist, list_documents,
+    get_document_category, GENERAL_CATEGORY,
+)
 from src.embeddings.embedding_manager import EmbeddingManager
 from src.retrieval.vector_store import VectorStore, IndexOutdatedError
 from src.generation.llm_chain import RAGChain
@@ -29,6 +32,8 @@ class RAGSystem:
     # Quantos candidatos o FAISS entrega ao reranker (etapa de recall).
     # Pode ser sobrescrito em config.yaml → retrieval.pool_size
     RETRIEVAL_POOL_SIZE = 40
+    # Usuário com acesso restrito: candidatos extras antes do filtro de categoria
+    RESTRICTED_POOL_FACTOR = 3
 
     def __init__(
         self,
@@ -117,7 +122,17 @@ class RAGSystem:
             )
 
             base_retriever = self.vector_store.get_retriever(k=pool_size)
-            retriever      = self._create_reranking_retriever(base_retriever, self.reranker, final_k)
+            # Para usuários com acesso restrito, o filtro de categoria remove
+            # candidatos ANTES do reranker; buscar mais candidatos garante que
+            # sobrem trechos permitidos suficientes.
+            total = self._index_size()
+            restricted_pool = self.compute_pool_size(pool_size * self.RESTRICTED_POOL_FACTOR, total or pool_size)
+            restricted_retriever = self.vector_store.get_retriever(k=restricted_pool)
+            retriever      = self._create_reranking_retriever(
+                base_retriever, self.reranker, final_k,
+                restricted_retriever=restricted_retriever,
+                documents_path=self.config['paths']['documents'],
+            )
 
             self.llm_chain = RAGChain(
                 retriever      = retriever,
@@ -125,11 +140,18 @@ class RAGSystem:
                 max_tokens     = self.config['generation']['max_tokens'],
                 model_name     = self.model_name,
                 knowledge_mode = self.knowledge_mode,
+                documents_path = self.config['paths']['documents'],
             )
 
         except Exception as e:
             logger.error(f"Erro ao inicializar LLM: {e}")
             self.llm_chain = None
+
+    def _index_size(self):
+        try:
+            return self.vector_store.vector_store.index.ntotal
+        except Exception:
+            return None
 
     def _calculate_pool_size(self) -> int:
         """Calcula pool de documentos para o FAISS (busca ampla antes do rerank)."""
@@ -153,17 +175,29 @@ class RAGSystem:
         """
         return max(1, min(desired, total))
 
-    def _create_reranking_retriever(self, base_retriever, reranker, top_k: int):
+    def _create_reranking_retriever(self, base_retriever, reranker, top_k: int,
+                                    restricted_retriever=None, documents_path=None):
         """Wrapper que aplica Cross-Encoder após busca vetorial."""
 
         class RerankerRetriever:
             def __init__(self, base_ret, rerank, k):
                 self.base_retriever = base_ret
+                self.restricted_retriever = restricted_retriever or base_ret
                 self.reranker       = rerank
                 self.top_k          = k
 
-            def invoke(self, query):
-                candidates = self.base_retriever.invoke(query)
+            def invoke(self, query, allowed_categories=None):
+                if allowed_categories is None:
+                    candidates = self.base_retriever.invoke(query)
+                else:
+                    # Filtra ANTES do reranker: assim os top_k finais são os
+                    # melhores entre os trechos que o usuário pode ver. Filtrar
+                    # depois podia deixar o usuário sem nenhum trecho.
+                    allowed = set(allowed_categories) | {GENERAL_CATEGORY}
+                    candidates = [
+                        d for d in self.restricted_retriever.invoke(query)
+                        if get_document_category(d.metadata.get("source", ""), documents_path) in allowed
+                    ]
                 return self.reranker.rerank(query, candidates, top_k=self.top_k)
 
             def get_relevant_documents(self, query):
@@ -234,14 +268,16 @@ class RAGSystem:
             logger.error(f"❌ Erro: {e}")
             return False
 
-    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
+    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None,
+              allowed_categories: list = None) -> dict:
         """
         Faz uma pergunta ao sistema RAG.
 
         Args:
-            question:       Pergunta do usuário
-            knowledge_mode: Sobrescreve o modo padrão se informado
-            chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
+            question:           Pergunta do usuário
+            knowledge_mode:     Sobrescreve o modo padrão se informado
+            chat_history:       Trocas anteriores [{"question", "answer"}] (opcional)
+            allowed_categories: Categorias que o usuário pode ver (None = sem restrição)
 
         Returns:
             {"answer": str, "sources": list[dict]}
@@ -253,17 +289,20 @@ class RAGSystem:
                 "error":   True,
             }
         return self.llm_chain.query(
-            question, knowledge_mode=knowledge_mode, chat_history=chat_history
+            question, knowledge_mode=knowledge_mode, chat_history=chat_history,
+            allowed_categories=allowed_categories,
         )
 
-    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
+    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None,
+                     allowed_categories: list = None):
         """Versão em streaming de query(). Ver RAGChain.query_stream."""
         if not self.retriever_ready or not self.llm_chain:
             yield {"type": "error",
                    "detail": "Sistema não está pronto. Construa a base de conhecimento primeiro."}
             return
         yield from self.llm_chain.query_stream(
-            question, knowledge_mode=knowledge_mode, chat_history=chat_history
+            question, knowledge_mode=knowledge_mode, chat_history=chat_history,
+            allowed_categories=allowed_categories,
         )
 
     def reset(self):

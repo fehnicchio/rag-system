@@ -45,3 +45,6 @@ config/confluence_config.json
 config/google_credentials.json
 config/google_token.json
 config/drive_flow_state.json
+
+# Segredo de assinatura dos tokens de login (multiusuário)
+data/.secret_key

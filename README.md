@@ -93,6 +93,13 @@ o índice é reconstruído automaticamente.
 - Conectores para Google Drive, Confluence e páginas web (com crawling)
 - Reconstrução automática do índice após cada sincronização
 
+**Multiusuário**
+- Login com usuário e senha; perfis de administrador e de usuário comum
+- Controle de acesso por categoria: cada subpasta de `data/documents/` é uma
+  categoria, e cada usuário só consulta as categorias liberadas para ele
+- Isolamento entre usuários: histórico de conversa, cache e exemplos
+  aprendidos não passam conteúdo restrito de um usuário para outro
+
 **Aprendizado por feedback**
 - Avaliação das respostas (útil / não útil) com comentários
 - Extração de regras de comportamento e exemplos corrigidos a partir dos
@@ -110,7 +117,7 @@ o índice é reconstruído automaticamente.
 | Orquestração | LangChain 1.x |
 | Persistência | SQLite (interações, feedback e cache) |
 | Frontend | HTML, CSS e JavaScript |
-| Testes | pytest (114 testes) |
+| Testes | pytest (144 testes) |
 | Avaliação | SQuAD 2.0, Amnesty QA, RAGAS |
 
 ## Instalação
@@ -149,28 +156,82 @@ python setup.py --fix    # realinha as dependências com o requirements.txt
 python setup.py --run    # verifica e sobe o servidor
 ```
 
+## Multiusuário
+
+No primeiro startup é criado um administrador. A senha é gerada
+aleatoriamente e mostrada uma única vez no log do servidor; para defini-la,
+use variáveis de ambiente antes do primeiro startup:
+
+```bash
+export ADMIN_USERNAME=admin
+export ADMIN_PASSWORD="uma-senha-forte"
+python server.py
+```
+
+Categorias são subpastas de `data/documents/`:
+
+```
+data/documents/
+├── politica-geral.pdf      categoria "geral": visível para todos
+├── fraude/casos.pdf        só para quem tem a categoria "fraude"
+└── rh/beneficios.docx      só para quem tem a categoria "rh"
+```
+
+| | Administrador | Usuário comum |
+|---|---|---|
+| Consultar | Todos os documentos | "geral" e as categorias liberadas |
+| Enviar documentos | Qualquer categoria, ou criar uma nova | "geral" e as suas categorias, sem substituir arquivos existentes |
+| Remover documentos, construir a base, conectores | Sim | Não |
+| Gerenciar usuários e categorias | Sim | Não |
+| Trocar o modelo (vale para todos) | Sim | Não |
+
+O filtro de categoria é aplicado antes do reranker, de modo que as respostas
+de um usuário restrito usam os melhores trechos entre os que ele pode ver.
+Respostas geradas para usuários restritos não entram no cache compartilhado,
+e o histórico de conversa é separado por usuário.
+
+Para uso fora de uma rede local, coloque o servidor atrás de HTTPS: os
+tokens de login trafegam no cabeçalho de cada requisição.
+
 ## Uso
 
 **Interface web**
 
-1. Adicione documentos pelo painel Documentos ou por um dos conectores.
-2. Aguarde a reconstrução da base (automática) ou use Construir Base.
-3. Escolha o modelo e o modo de conhecimento e faça as perguntas.
-4. Avalie as respostas; em Aprendizado, use Analisar e Aprender para
+1. Entre com o usuário administrador e, em Usuários, crie os demais usuários
+   e libere as categorias de cada um.
+2. Adicione documentos pelo painel Documentos ou por um dos conectores,
+   escolhendo a categoria de destino.
+3. Aguarde a reconstrução da base (automática) ou use Construir Base.
+4. Escolha o modelo e o modo de conhecimento e faça as perguntas.
+5. Avalie as respostas; em Aprendizado, use Analisar e Aprender para
    incorporar os feedbacks.
 
 **API**
 
 ```bash
+TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "sua-senha"}' | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+
 curl -X POST http://localhost:8000/api/query \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"question": "O que é RAG?", "knowledge_mode": "docs_only"}'
 ```
 
+Todas as rotas, exceto o login, exigem o cabeçalho `Authorization: Bearer <token>`.
 A documentação interativa fica em http://localhost:8000/docs.
 
 | Método | Endpoint | Descrição |
 |---|---|---|
+| POST | `/api/auth/login` | Login; devolve o token (rota pública) |
+| GET | `/api/auth/me` | Usuário atual e categorias liberadas |
+| POST | `/api/auth/change-password` | Troca a própria senha |
+| GET/POST | `/api/admin/users` | Lista e cria usuários (admin) |
+| DELETE | `/api/admin/users/{usuário}` | Remove um usuário (admin) |
+| PUT | `/api/admin/users/{usuário}/categories` | Define as categorias de um usuário (admin) |
+| POST | `/api/admin/users/{usuário}/reset-password` | Redefine a senha de um usuário (admin) |
+| GET | `/api/categories` | Categorias visíveis para o usuário |
 | GET | `/api/status` | Estado do sistema e documentos carregados |
 | POST | `/api/init` | Inicializa o sistema manualmente |
 | POST | `/api/build` | Reconstrói a base de conhecimento |
@@ -180,7 +241,7 @@ A documentação interativa fica em http://localhost:8000/docs.
 | POST | `/api/feedback` | Registra a avaliação de uma resposta |
 | POST | `/api/chat/reset` | Limpa o histórico da conversa |
 | GET | `/api/documents` | Lista os documentos |
-| DELETE | `/api/documents/{nome}` | Remove um documento |
+| DELETE | `/api/documents?path=...` | Remove um documento (admin) |
 | POST | `/api/upload` | Envia arquivos |
 | POST | `/api/scraper/sync` | Captura páginas web |
 | GET | `/api/models` | Lista modelos e modos |
@@ -209,7 +270,8 @@ rag-system/
 │   ├── ranking/                 Cross-encoder
 │   ├── generation/              Prompts e chamada ao LLM
 │   ├── cache/                   Cache semântico
-│   ├── database/                Interações e feedback (SQLite)
+│   ├── auth/                    Senhas (PBKDF2) e tokens de login
+│   ├── database/                Usuários, interações e feedback (SQLite)
 │   ├── learning/                Aprendizado por feedback
 │   └── connectors/              Google Drive, Confluence e web
 ├── evaluation/                  Avaliação (SQuAD 2.0, Amnesty QA, RAGAS) e check_models.py
@@ -242,8 +304,8 @@ a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
 pytest tests/
 ```
 
-Os testes rodam isolados, com banco, cache e documentos em diretórios
-temporários, e não dependem do Ollama nem do download de modelos.
+Os testes rodam isolados, com banco, cache, documentos e segredo de login em
+diretórios temporários, e não dependem do Ollama nem do download de modelos.
 
 ## Privacidade
 

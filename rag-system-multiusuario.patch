@@ -1,0 +1,2756 @@
+diff --git a/.env.example b/.env.example
+index eaafd67..e755112 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,7 +1,12 @@
+ # Configurações do sistema (modelos, chunks, recuperação) ficam em config/config.yaml.
+-# Este arquivo é opcional: só é usado pelo conector do Confluence, como
+-# alternativa a configurá-lo pela interface.
++# Este arquivo é opcional: usado pelo conector do Confluence (como
++# alternativa à interface) e pelo administrador inicial.
+ 
+ # CONFLUENCE_URL=https://sua-empresa.atlassian.net
+ # CONFLUENCE_EMAIL=voce@empresa.com
+ # CONFLUENCE_TOKEN=seu-token-de-api
++
++# Administrador criado no primeiro startup (multiusuário). Sem ADMIN_PASSWORD,
++# uma senha aleatória é gerada e mostrada uma única vez no log do servidor.
++# ADMIN_USERNAME=admin
++# ADMIN_PASSWORD=uma-senha-forte
+diff --git a/.gitignore b/.gitignore
+index aec8f9e..7a33321 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -45,3 +45,6 @@ config/confluence_config.json
+ config/google_credentials.json
+ config/google_token.json
+ config/drive_flow_state.json
++
++# Segredo de assinatura dos tokens de login (multiusuário)
++data/.secret_key
+diff --git a/README.md b/README.md
+index a23782f..b46941b 100644
+--- a/README.md
++++ b/README.md
+@@ -93,6 +93,13 @@ o índice é reconstruído automaticamente.
+ - Conectores para Google Drive, Confluence e páginas web (com crawling)
+ - Reconstrução automática do índice após cada sincronização
+ 
++**Multiusuário**
++- Login com usuário e senha; perfis de administrador e de usuário comum
++- Controle de acesso por categoria: cada subpasta de `data/documents/` é uma
++  categoria, e cada usuário só consulta as categorias liberadas para ele
++- Isolamento entre usuários: histórico de conversa, cache e exemplos
++  aprendidos não passam conteúdo restrito de um usuário para outro
++
+ **Aprendizado por feedback**
+ - Avaliação das respostas (útil / não útil) com comentários
+ - Extração de regras de comportamento e exemplos corrigidos a partir dos
+@@ -110,7 +117,7 @@ o índice é reconstruído automaticamente.
+ | Orquestração | LangChain 1.x |
+ | Persistência | SQLite (interações, feedback e cache) |
+ | Frontend | HTML, CSS e JavaScript |
+-| Testes | pytest (114 testes) |
++| Testes | pytest (144 testes) |
+ | Avaliação | SQuAD 2.0, Amnesty QA, RAGAS |
+ 
+ ## Instalação
+@@ -149,28 +156,82 @@ python setup.py --fix    # realinha as dependências com o requirements.txt
+ python setup.py --run    # verifica e sobe o servidor
+ ```
+ 
++## Multiusuário
++
++No primeiro startup é criado um administrador. A senha é gerada
++aleatoriamente e mostrada uma única vez no log do servidor; para defini-la,
++use variáveis de ambiente antes do primeiro startup:
++
++```bash
++export ADMIN_USERNAME=admin
++export ADMIN_PASSWORD="uma-senha-forte"
++python server.py
++```
++
++Categorias são subpastas de `data/documents/`:
++
++```
++data/documents/
++├── politica-geral.pdf      categoria "geral": visível para todos
++├── fraude/casos.pdf        só para quem tem a categoria "fraude"
++└── rh/beneficios.docx      só para quem tem a categoria "rh"
++```
++
++| | Administrador | Usuário comum |
++|---|---|---|
++| Consultar | Todos os documentos | "geral" e as categorias liberadas |
++| Enviar documentos | Qualquer categoria, ou criar uma nova | "geral" e as suas categorias, sem substituir arquivos existentes |
++| Remover documentos, construir a base, conectores | Sim | Não |
++| Gerenciar usuários e categorias | Sim | Não |
++| Trocar o modelo (vale para todos) | Sim | Não |
++
++O filtro de categoria é aplicado antes do reranker, de modo que as respostas
++de um usuário restrito usam os melhores trechos entre os que ele pode ver.
++Respostas geradas para usuários restritos não entram no cache compartilhado,
++e o histórico de conversa é separado por usuário.
++
++Para uso fora de uma rede local, coloque o servidor atrás de HTTPS: os
++tokens de login trafegam no cabeçalho de cada requisição.
++
+ ## Uso
+ 
+ **Interface web**
+ 
+-1. Adicione documentos pelo painel Documentos ou por um dos conectores.
+-2. Aguarde a reconstrução da base (automática) ou use Construir Base.
+-3. Escolha o modelo e o modo de conhecimento e faça as perguntas.
+-4. Avalie as respostas; em Aprendizado, use Analisar e Aprender para
++1. Entre com o usuário administrador e, em Usuários, crie os demais usuários
++   e libere as categorias de cada um.
++2. Adicione documentos pelo painel Documentos ou por um dos conectores,
++   escolhendo a categoria de destino.
++3. Aguarde a reconstrução da base (automática) ou use Construir Base.
++4. Escolha o modelo e o modo de conhecimento e faça as perguntas.
++5. Avalie as respostas; em Aprendizado, use Analisar e Aprender para
+    incorporar os feedbacks.
+ 
+ **API**
+ 
+ ```bash
++TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login \
++  -H "Content-Type: application/json" \
++  -d '{"username": "admin", "password": "sua-senha"}' | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
++
+ curl -X POST http://localhost:8000/api/query \
++  -H "Authorization: Bearer $TOKEN" \
+   -H "Content-Type: application/json" \
+   -d '{"question": "O que é RAG?", "knowledge_mode": "docs_only"}'
+ ```
+ 
++Todas as rotas, exceto o login, exigem o cabeçalho `Authorization: Bearer <token>`.
+ A documentação interativa fica em http://localhost:8000/docs.
+ 
+ | Método | Endpoint | Descrição |
+ |---|---|---|
++| POST | `/api/auth/login` | Login; devolve o token (rota pública) |
++| GET | `/api/auth/me` | Usuário atual e categorias liberadas |
++| POST | `/api/auth/change-password` | Troca a própria senha |
++| GET/POST | `/api/admin/users` | Lista e cria usuários (admin) |
++| DELETE | `/api/admin/users/{usuário}` | Remove um usuário (admin) |
++| PUT | `/api/admin/users/{usuário}/categories` | Define as categorias de um usuário (admin) |
++| POST | `/api/admin/users/{usuário}/reset-password` | Redefine a senha de um usuário (admin) |
++| GET | `/api/categories` | Categorias visíveis para o usuário |
+ | GET | `/api/status` | Estado do sistema e documentos carregados |
+ | POST | `/api/init` | Inicializa o sistema manualmente |
+ | POST | `/api/build` | Reconstrói a base de conhecimento |
+@@ -180,7 +241,7 @@ A documentação interativa fica em http://localhost:8000/docs.
+ | POST | `/api/feedback` | Registra a avaliação de uma resposta |
+ | POST | `/api/chat/reset` | Limpa o histórico da conversa |
+ | GET | `/api/documents` | Lista os documentos |
+-| DELETE | `/api/documents/{nome}` | Remove um documento |
++| DELETE | `/api/documents?path=...` | Remove um documento (admin) |
+ | POST | `/api/upload` | Envia arquivos |
+ | POST | `/api/scraper/sync` | Captura páginas web |
+ | GET | `/api/models` | Lista modelos e modos |
+@@ -209,7 +270,8 @@ rag-system/
+ │   ├── ranking/                 Cross-encoder
+ │   ├── generation/              Prompts e chamada ao LLM
+ │   ├── cache/                   Cache semântico
+-│   ├── database/                Interações e feedback (SQLite)
++│   ├── auth/                    Senhas (PBKDF2) e tokens de login
++│   ├── database/                Usuários, interações e feedback (SQLite)
+ │   ├── learning/                Aprendizado por feedback
+ │   └── connectors/              Google Drive, Confluence e web
+ ├── evaluation/                  Avaliação (SQuAD 2.0, Amnesty QA, RAGAS) e check_models.py
+@@ -242,8 +304,8 @@ a quantidade com `--ragas-samples`. A telemetria do RAGAS fica desligada.
+ pytest tests/
+ ```
+ 
+-Os testes rodam isolados, com banco, cache e documentos em diretórios
+-temporários, e não dependem do Ollama nem do download de modelos.
++Os testes rodam isolados, com banco, cache, documentos e segredo de login em
++diretórios temporários, e não dependem do Ollama nem do download de modelos.
+ 
+ ## Privacidade
+ 
+diff --git a/frontend/index.html b/frontend/index.html
+index 03bffcf..8c888c7 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -1439,6 +1439,26 @@
+     <p id="init-status" style="font-size:12px;color:var(--text-dim)"></p>
+   </div>
+ 
++  <!-- Login overlay -->
++  <div id="login-overlay" style="display:none;position:fixed;inset:0;z-index:10000;
++       background:var(--bg);flex-direction:column;align-items:center;
++       justify-content:center;gap:16px;padding:24px">
++    <div class="init-logo">📚</div>
++    <h1 style="margin:0">RAG System</h1>
++    <p style="color:var(--text-secondary);font-size:13px;margin:0 0 8px">Entre para continuar</p>
++    <form id="login-form" style="width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px"
++          onsubmit="event.preventDefault(); doLogin();">
++      <input id="login-username" type="text" placeholder="Usuário" autocomplete="username" required
++             style="width:100%;padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);
++                    border-radius:var(--radius-sm);color:var(--text-primary);font-size:14px;outline:none;box-sizing:border-box">
++      <input id="login-password" type="password" placeholder="Senha" autocomplete="current-password" required
++             style="width:100%;padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);
++                    border-radius:var(--radius-sm);color:var(--text-primary);font-size:14px;outline:none;box-sizing:border-box">
++      <button type="submit" class="btn-primary" id="login-btn">Entrar</button>
++      <p id="login-error" style="display:none;color:var(--red);font-size:12.5px;text-align:center;margin:0"></p>
++    </form>
++  </div>
++
+   <!-- App shell -->
+   <div id="app">
+ 
+@@ -1458,13 +1478,13 @@
+           <span class="btn-icon">📄</span> Documentos
+           <span class="btn-badge" id="doc-count-badge" style="display:none"></span>
+         </button>
+-        <button class="sidebar-btn" id="sb-drive" onclick="openPanel('drive-panel')">
++        <button class="sidebar-btn admin-only" id="sb-drive" onclick="openPanel('drive-panel')">
+           <span class="btn-icon">☁️</span> Google Drive
+         </button>
+-        <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
++        <button class="sidebar-btn admin-only" id="sb-confluence" onclick="openPanel('confluence-panel')">
+           <span class="btn-icon">📘</span> Confluence
+         </button>
+-        <button class="sidebar-btn" id="sb-scraper" onclick="openPanel('scraper-panel')">
++        <button class="sidebar-btn admin-only" id="sb-scraper" onclick="openPanel('scraper-panel')">
+           <span class="btn-icon">🌐</span> Web Scraper
+         </button>
+         <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
+@@ -1480,18 +1500,25 @@
+ 
+       <div class="sidebar-section">
+         <div class="sidebar-label">Ações</div>
+-        <button class="sidebar-btn" id="sb-build" onclick="buildKnowledgeBase()">
++        <button class="sidebar-btn admin-only" id="sb-build" onclick="buildKnowledgeBase()">
+           <span class="btn-icon">🔨</span> Construir Base
+         </button>
+-        <button class="sidebar-btn" onclick="clearCache()">
++        <button class="sidebar-btn admin-only" onclick="clearCache()">
+           <span class="btn-icon">🗑️</span> Limpar Cache
+         </button>
+         <button class="sidebar-btn" onclick="newChat()">
+           <span class="btn-icon">↺</span> Nova Conversa
+         </button>
++        <button class="sidebar-btn admin-only" id="sb-users" onclick="openPanel('users-panel')">
++          <span class="btn-icon">👥</span> Usuários
++        </button>
+       </div>
+ 
+       <div class="sidebar-bottom">
++        <button class="sidebar-btn" id="account-btn" onclick="openPanel('account-panel')" style="margin-bottom:4px">
++          <span class="btn-icon">👤</span>
++          <span id="account-label">—</span>
++        </button>
+         <button class="sidebar-btn" id="status-btn">
+           <span class="status-dot" id="status-dot"></span>
+           <span id="status-label">Verificando...</span>
+@@ -1551,8 +1578,8 @@
+               <button class="tray-close" onclick="closeTray()">✕</button>
+             </div>
+ 
+-            <div class="options-section-title">Modelo</div>
+-            <div class="model-grid" id="model-grid"><!-- JS --></div>
++            <div class="options-section-title admin-only">Modelo</div>
++            <div class="model-grid admin-only" id="model-grid"><!-- JS --></div>
+ 
+             <div class="options-section-title">Modo de conhecimento</div>
+             <div class="mode-grid" id="mode-grid"><!-- JS --></div>
+@@ -1597,6 +1624,22 @@
+         <div id="doc-list" style="display:flex;flex-direction:column;gap:4px"></div>
+       </div>
+ 
++      <div style="margin-bottom:12px">
++        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
++          Categoria de destino
++        </label>
++        <select id="upload-category-select"
++                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                       border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
++          <option value="geral">📁 Geral (visível para todos)</option>
++        </select>
++        <div id="upload-new-category-row" class="admin-only" style="display:none;margin-top:6px">
++          <input id="upload-new-category" type="text" placeholder="ou crie uma categoria nova (ex: fraude)"
++                 style="width:100%;padding:7px 12px;background:var(--bg-input);border:1px solid var(--border);
++                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:12.5px;outline:none;box-sizing:border-box">
++        </div>
++      </div>
++
+       <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+         <div class="dz-icon">📂</div>
+         <p>Clique ou arraste arquivos aqui</p>
+@@ -1614,6 +1657,61 @@
+     </div>
+   </div>
+ 
++  <!-- Account panel -->
++  <div class="panel-overlay" id="account-panel" onclick="handleOverlayClick(event,'account-panel')">
++    <div class="panel" onclick="event.stopPropagation()">
++      <h2>👤 Minha Conta <button class="panel-close" onclick="closePanel('account-panel')">✕</button></h2>
++
++      <div style="margin-bottom:18px;font-size:13px;color:var(--text-secondary)">
++        Usuário: <strong id="acc-username" style="color:var(--text-primary)">—</strong><br>
++        Perfil: <strong id="acc-role" style="color:var(--text-primary)">—</strong>
++      </div>
++
++      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Trocar senha</div>
++      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
++        <input id="acc-current-pw" type="password" placeholder="Senha atual"
++               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
++        <input id="acc-new-pw" type="password" placeholder="Nova senha"
++               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
++        <button class="btn-primary" onclick="changeOwnPassword()">Salvar nova senha</button>
++      </div>
++
++      <button class="btn-secondary danger" onclick="logout()">🚪 Sair</button>
++    </div>
++  </div>
++
++  <!-- Users panel (admin) -->
++  <div class="panel-overlay" id="users-panel" onclick="handleOverlayClick(event,'users-panel')">
++    <div class="panel" onclick="event.stopPropagation()">
++      <h2>👥 Usuários <button class="panel-close" onclick="closePanel('users-panel')">✕</button></h2>
++
++      <div id="users-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px;max-height:260px;overflow-y:auto"></div>
++
++      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Novo usuário</div>
++      <div style="display:flex;flex-direction:column;gap:8px">
++        <input id="nu-username" type="text" placeholder="Nome de usuário"
++               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
++        <input id="nu-password" type="password" placeholder="Senha inicial"
++               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
++        <select id="nu-role" onchange="toggleNewUserCategories()"
++                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
++                       border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
++          <option value="user">Usuário comum</option>
++          <option value="admin">Administrador</option>
++        </select>
++        <div id="nu-categories-box">
++          <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px">Categorias permitidas</div>
++          <div id="nu-categories-list" style="display:flex;flex-wrap:wrap;gap:6px"></div>
++        </div>
++        <button class="btn-primary" onclick="createUser()">➕ Criar usuário</button>
++      </div>
++    </div>
++  </div>
++
+   <!-- Stats panel -->
+   <div class="panel-overlay" id="stats-panel" onclick="handleOverlayClick(event,'stats-panel')">
+     <div class="panel" onclick="event.stopPropagation()">
+@@ -1644,7 +1742,7 @@
+           <div class="stat-lbl">Taxa de acerto cache</div>
+         </div>
+       </div>
+-      <button class="btn-secondary danger" onclick="clearCache()">🗑️ Limpar cache</button>
++      <button class="btn-secondary danger admin-only" onclick="clearCache()">🗑️ Limpar cache</button>
+     </div>
+   </div>
+ 
+@@ -1673,7 +1771,7 @@
+         <div id="rules-list" style="display:flex;flex-direction:column;gap:4px"></div>
+       </div>
+ 
+-      <div style="display:flex;gap:8px">
++      <div style="display:flex;gap:8px" class="admin-only">
+         <button class="btn-secondary danger" onclick="resetLearning()">Resetar</button>
+         <button class="btn-primary" id="learn-btn" onclick="runLearning()">
+           🔍 Analisar e Aprender
+@@ -1839,7 +1937,7 @@
+ 
+       <!-- Depth selector (oculto por padrão) -->
+       <div id="scraper-depth-row" style="display:none;margin-bottom:16px;
+-         background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px">
++         background:var(--bg-surface);border-radius:var(--radius-sm);padding:12px">
+         <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:8px">
+           Profundidade de crawling
+         </label>
+@@ -1898,7 +1996,7 @@
+   <!-- Rebuild progress banner -->
+   <!-- Rebuild progress — canto inferior esquerdo ao lado do status do sistema -->
+   <div id="rebuild-banner" style="display:none;position:fixed;bottom:14px;left:14px;
+-     background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius);
++     background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);
+      padding:7px 14px;font-size:12px;color:var(--text-secondary);
+      align-items:center;gap:8px;z-index:9999;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:280px">
+     <span id="rebuild-banner-icon">⏳</span>
+@@ -1920,10 +2018,101 @@
+       submittedFeedback: new Set(),
+       systemReady: false,
+       isQuerying: false,
++      auth: { token: null, username: null, role: null, categories: null },
+     };
+ 
+-    // ── Init ──────────────────────────────────────────────────────────────────────
++    const AUTH_TOKEN_KEY = 'rag_token';
++
++    // ── Autenticação ───────────────────────────────────────────────────────────────
+     async function init() {
++      const token = localStorage.getItem(AUTH_TOKEN_KEY);
++      if (!token) { showLogin(); return; }
++      state.auth.token = token;
++      try {
++        const me = await apiFetch('/api/auth/me');
++        applyAuth(me);
++      } catch (e) {
++        showLogin();
++        return;
++      }
++      await bootApp();
++    }
++
++    function showLogin() {
++      document.getElementById('init-overlay').classList.add('hidden');
++      const el = document.getElementById('login-overlay');
++      el.style.display = 'flex';
++      setTimeout(() => document.getElementById('login-username')?.focus(), 50);
++    }
++
++    async function doLogin() {
++      const username = document.getElementById('login-username').value.trim();
++      const password = document.getElementById('login-password').value;
++      const btn = document.getElementById('login-btn');
++      const errEl = document.getElementById('login-error');
++      errEl.style.display = 'none';
++      if (!username || !password) return;
++      btn.disabled = true; btn.textContent = 'Entrando...';
++      try {
++        const res = await fetch(API + '/api/auth/login', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({ username, password }),
++        });
++        if (!res.ok) {
++          const err = await res.json().catch(() => ({ detail: 'Falha no login.' }));
++          throw new Error(err.detail || 'Falha no login.');
++        }
++        const data = await res.json();
++        localStorage.setItem(AUTH_TOKEN_KEY, data.token);
++        state.auth.token = data.token;
++        applyAuth(data);
++        document.getElementById('login-overlay').style.display = 'none';
++        document.getElementById('app').style.display = '';
++        document.getElementById('init-overlay').classList.remove('hidden');
++        await bootApp();
++      } catch (e) {
++        errEl.textContent = e.message;
++        errEl.style.display = 'block';
++      } finally {
++        btn.disabled = false; btn.textContent = 'Entrar';
++      }
++    }
++
++    function applyAuth(me) {
++      state.auth.username = me.username;
++      state.auth.role = me.role;
++      state.auth.categories = me.categories;  // null = admin (sem restrição)
++      const label = document.getElementById('account-label');
++      if (label) label.textContent = me.username;
++      toggleAdminUI(me.role === 'admin');
++    }
++
++    function toggleAdminUI(isAdmin) {
++      document.querySelectorAll('.admin-only').forEach(el => {
++        el.style.display = isAdmin ? '' : 'none';
++      });
++    }
++
++    function logout() {
++      localStorage.removeItem(AUTH_TOKEN_KEY);
++      location.reload();
++    }
++
++    function authHeaders() {
++      return state.auth.token ? { 'Authorization': 'Bearer ' + state.auth.token } : {};
++    }
++
++    function handleUnauthorized() {
++      localStorage.removeItem(AUTH_TOKEN_KEY);
++      state.auth = { token: null, username: null, role: null, categories: null };
++      document.getElementById('app').style.display = 'none';
++      showLogin();
++      toast('Sessão expirada. Faça login novamente.', 'error');
++    }
++
++    // ── Boot do app (depois do login) ───────────────────────────────────────────────
++    async function bootApp() {
+       setInitStatus('Carregando modelos disponíveis...');
+       try {
+         const [modelsRes, statusRes] = await Promise.all([
+@@ -1946,8 +2135,8 @@
+         state.selectedMode = statusRes.knowledge_mode || state.selectedMode;
+         updateStatusUI(statusRes);
+ 
+-        if (!statusRes.initialized) {
+-          // lifespan falhou — tenta inicializar manualmente
++        if (!statusRes.initialized && state.auth.role === 'admin') {
++          // lifespan falhou — tenta inicializar manualmente (só admin pode)
+           setInitStatus('Inicializando sistema...');
+           await initRAG();
+         } else {
+@@ -1956,6 +2145,7 @@
+ 
+         await refreshDocList();
+         await refreshLearningStatus();
++        await refreshCategories();
+ 
+         document.getElementById('init-overlay').classList.add('hidden');
+       } catch (e) {
+@@ -1986,10 +2176,14 @@
+     async function apiFetch(path, method = 'GET', body = null) {
+       const opts = {
+         method,
+-        headers: body ? { 'Content-Type': 'application/json' } : {},
++        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...authHeaders() },
+       };
+       if (body) opts.body = JSON.stringify(body);
+       const res = await fetch(API + path, opts);
++      if (res.status === 401) {
++        handleUnauthorized();
++        throw new Error('Não autenticado.');
++      }
+       if (!res.ok) {
+         const err = await res.json().catch(() => ({ detail: res.statusText }));
+         throw new Error(err.detail || res.statusText);
+@@ -2190,9 +2384,13 @@
+     async function streamQuery(body, onToken) {
+       const res = await fetch(API + '/api/query/stream', {
+         method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
++        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+         body: JSON.stringify(body),
+       });
++      if (res.status === 401) {
++        handleUnauthorized();
++        throw new Error('Não autenticado.');
++      }
+       if (!res.ok) {
+         const err = await res.json().catch(() => ({ detail: res.statusText }));
+         throw new Error(err.detail || res.statusText);
+@@ -2422,13 +2620,16 @@
+         const badge = document.getElementById('doc-count-badge');
+         badge.textContent = res.count;
+         badge.style.display = res.count > 0 ? '' : 'none';
+-        const docs = (res.documents || []).map(d => typeof d === 'string' ? { name: d } : d);
++        const isAdmin = state.auth.role === 'admin';
++        const docs = (res.documents || []).map(d => typeof d === 'string' ? { name: d, category: 'geral', path: d } : d);
+         list.innerHTML = docs.map(d => `
+       <div class="file-item">
+         <span class="fi-icon">${docIcon(d.name)}</span>
+         <span class="fi-name">${escHtml(d.name)}</span>
+-        <button class="fb-btn" style="margin-left:auto;font-size:11px;color:var(--text-dim)"
+-                onclick="deleteDocument('${escHtml(d.name).replace(/'/g, "\\'")}')" title="Remover documento">🗑</button>
++        <span class="cat-badge" style="font-size:10px;color:var(--text-dim);background:var(--bg-input);
++              border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap">${escHtml(d.category)}</span>
++        ${isAdmin ? `<button class="fb-btn" style="margin-left:auto;font-size:11px;color:var(--text-dim)"
++                data-path="${escHtml(d.path)}" onclick="deleteDocument(this.dataset.path)" title="Remover documento">🗑</button>` : ''}
+       </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim);padding:4px">Nenhum documento</div>';
+       } catch { }
+     }
+@@ -2437,11 +2638,11 @@
+       return { pdf: '📕', txt: '📝', md: '📋', docx: '📘' }[ext] || '📄';
+     }
+ 
+-    async function deleteDocument(name) {
+-      if (!confirm(`Remover "${name}" da base de conhecimento?`)) return;
++    async function deleteDocument(path) {
++      if (!confirm(`Remover "${path}" da base de conhecimento?`)) return;
+       try {
+-        const r = await apiFetch(`/api/documents/${encodeURIComponent(name)}`, 'DELETE');
+-        toast(`🗑 "${name}" removido.`, 'success');
++        const r = await apiFetch(`/api/documents?path=${encodeURIComponent(path)}`, 'DELETE');
++        toast(`🗑 "${path}" removido.`, 'success');
+         refreshDocList();
+         if (r.rebuild_started) startRebuildPolling();
+       } catch (e) {
+@@ -2474,15 +2675,31 @@
+       if (!stagedFiles.length) return;
+       const btn = document.getElementById('upload-btn');
+       btn.disabled = true; btn.textContent = 'Enviando...';
++
++      let category = document.getElementById('upload-category-select').value;
++      const newCatInput = document.getElementById('upload-new-category');
++      if (state.auth.role === 'admin' && newCatInput && newCatInput.value.trim()) {
++        category = newCatInput.value.trim();
++      }
++
+       const fd = new FormData();
+       stagedFiles.forEach(f => fd.append('files', f));
++      fd.append('category', category);
+       try {
+-        const res = await fetch(API + '/api/upload', { method: 'POST', body: fd });
++        const res = await fetch(API + '/api/upload', {
++          method: 'POST', body: fd, headers: authHeaders(),
++        });
++        if (!res.ok) {
++          const err = await res.json().catch(() => ({ detail: res.statusText }));
++          throw new Error(err.detail || res.statusText);
++        }
+         const data = await res.json();
+         toast(`✅ ${data.total} arquivo(s) enviado(s)!`, 'success');
+         stagedFiles = [];
+         renderStaged();
+         refreshDocList();
++        refreshCategories();
++        if (newCatInput) newCatInput.value = '';
+         if (data.rebuild_started) startRebuildPolling();
+       } catch (e) {
+         toast('Erro no upload: ' + e.message, 'error');
+@@ -2502,6 +2719,155 @@
+       document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
+     });
+ 
++    // ── Categorias ─────────────────────────────────────────────────────────────────
++    async function refreshCategories() {
++      try {
++        const res = await apiFetch('/api/categories');
++        const sel = document.getElementById('upload-category-select');
++        if (!sel) return;
++        const current = sel.value;
++        const cats = res.categories || [];
++        sel.innerHTML = '<option value="geral">📁 Geral (visível para todos)</option>' +
++          cats.filter(c => c !== 'geral').map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
++        if ([...sel.options].some(o => o.value === current)) sel.value = current;
++      } catch { }
++    }
++
++    // ── Conta ──────────────────────────────────────────────────────────────────────
++    function refreshAccountPanel() {
++      document.getElementById('acc-username').textContent = state.auth.username || '—';
++      document.getElementById('acc-role').textContent = state.auth.role === 'admin' ? 'Administrador' : 'Usuário';
++      document.getElementById('acc-current-pw').value = '';
++      document.getElementById('acc-new-pw').value = '';
++    }
++
++    async function changeOwnPassword() {
++      const current = document.getElementById('acc-current-pw').value;
++      const next = document.getElementById('acc-new-pw').value;
++      if (!current || !next) { toast('Preencha a senha atual e a nova senha.', 'error'); return; }
++      try {
++        await apiFetch('/api/auth/change-password', 'POST', { current_password: current, new_password: next });
++        toast('Senha alterada com sucesso!', 'success');
++        document.getElementById('acc-current-pw').value = '';
++        document.getElementById('acc-new-pw').value = '';
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
++    // ── Usuários (admin) ───────────────────────────────────────────────────────────
++    async function refreshUsersList() {
++      try {
++        const [usersRes, catsRes] = await Promise.all([
++          apiFetch('/api/admin/users'),
++          apiFetch('/api/categories'),
++        ]);
++        renderUsersList(usersRes.users || []);
++        renderNewUserCategories(catsRes.categories || []);
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
++    function renderUsersList(users) {
++      const list = document.getElementById('users-list');
++      list.innerHTML = users.map(u => `
++    <div class="file-item" style="flex-direction:column;align-items:flex-start;gap:4px;padding:8px 10px">
++      <div style="display:flex;align-items:center;width:100%;gap:6px">
++        <span class="fi-icon">${u.role === 'admin' ? '👑' : '👤'}</span>
++        <span class="fi-name" style="font-weight:600">${escHtml(u.username)}</span>
++        <span class="cat-badge" style="font-size:10px;color:var(--text-dim);background:var(--bg-input);
++              border-radius:4px;padding:1px 6px">${u.role === 'admin' ? 'admin' : 'usuário'}</span>
++        <div style="margin-left:auto;display:flex;gap:6px">
++          <button class="fb-btn" style="font-size:11px;color:var(--text-dim)"
++                  data-user="${escHtml(u.username)}" onclick="resetUserPasswordUI(this.dataset.user)" title="Redefinir senha">🔑</button>
++          ${u.username !== state.auth.username ? `<button class="fb-btn" style="font-size:11px;color:var(--text-dim)"
++                  data-user="${escHtml(u.username)}" onclick="deleteUserUI(this.dataset.user)" title="Remover usuário">🗑</button>` : ''}
++        </div>
++      </div>
++      ${u.role === 'admin' ? '' : `
++      <div style="font-size:11px;color:var(--text-dim);width:100%">
++        Categorias: ${(u.categories || []).length ? (u.categories || []).map(escHtml).join(', ') : '(nenhuma)'}
++      </div>
++      <button class="fb-btn" style="font-size:11px" data-user="${escHtml(u.username)}"
++              data-categories="${escHtml(JSON.stringify(u.categories || []))}"
++              onclick="setUserCategoriesUI(this.dataset.user, JSON.parse(this.dataset.categories))">✏️ Editar categorias</button>
++      `}
++    </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim);padding:4px">Nenhum usuário</div>';
++    }
++
++    function renderNewUserCategories(cats) {
++      const box = document.getElementById('nu-categories-list');
++      box.innerHTML = cats.map(c => `
++    <label style="display:flex;align-items:center;gap:4px;font-size:12px;background:var(--bg-input);
++           border-radius:4px;padding:3px 8px;cursor:pointer">
++      <input type="checkbox" value="${escHtml(c)}" class="nu-cat-check" style="margin:0"> ${escHtml(c)}
++    </label>`).join('') || '<span style="font-size:12px;color:var(--text-dim)">Nenhuma categoria ainda. Crie uma ao enviar um documento.</span>';
++      toggleNewUserCategories();
++    }
++
++    function toggleNewUserCategories() {
++      const role = document.getElementById('nu-role').value;
++      document.getElementById('nu-categories-box').style.display = role === 'admin' ? 'none' : '';
++    }
++
++    async function createUser() {
++      const username = document.getElementById('nu-username').value.trim();
++      const password = document.getElementById('nu-password').value;
++      const role = document.getElementById('nu-role').value;
++      const categories = [...document.querySelectorAll('.nu-cat-check:checked')].map(c => c.value);
++      if (!username || !password) { toast('Preencha usuário e senha.', 'error'); return; }
++      try {
++        await apiFetch('/api/admin/users', 'POST', { username, password, role, categories });
++        toast(`✅ Usuário "${username}" criado!`, 'success');
++        document.getElementById('nu-username').value = '';
++        document.getElementById('nu-password').value = '';
++        document.getElementById('nu-role').value = 'user';
++        toggleNewUserCategories();
++        refreshUsersList();
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
++    async function deleteUserUI(username) {
++      if (!confirm(`Remover o usuário "${username}"?`)) return;
++      try {
++        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}`, 'DELETE');
++        toast(`🗑 Usuário "${username}" removido.`, 'success');
++        refreshUsersList();
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
++    async function resetUserPasswordUI(username) {
++      const newPassword = prompt(`Nova senha para "${username}":`);
++      if (!newPassword) return;
++      try {
++        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}/reset-password`, 'POST', { new_password: newPassword });
++        toast(`🔑 Senha de "${username}" redefinida.`, 'success');
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
++    async function setUserCategoriesUI(username, currentCategories) {
++      const input = prompt(
++        `Categorias para "${username}" (separadas por vírgula):`,
++        (currentCategories || []).join(', ')
++      );
++      if (input === null) return;
++      const categories = input.split(',').map(c => c.trim()).filter(Boolean);
++      try {
++        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}/categories`, 'PUT', { categories });
++        toast(`✅ Categorias de "${username}" atualizadas.`, 'success');
++        refreshUsersList();
++      } catch (e) {
++        toast(e.message, 'error');
++      }
++    }
++
+     // ── Stats ──────────────────────────────────────────────────────────────────────
+     async function refreshStats() {
+       try {
+@@ -2588,10 +2954,12 @@
+       document.getElementById(id).classList.add('open');
+       if (id === 'stats-panel') refreshStats();
+       if (id === 'learn-panel') refreshLearningStatus();
+-      if (id === 'upload-panel') refreshDocList();
++      if (id === 'upload-panel') { refreshDocList(); refreshCategories(); }
+       if (id === 'drive-panel') refreshDriveStatus();
+       if (id === 'confluence-panel') refreshConfluenceStatus();
+       if (id === 'scraper-panel') document.getElementById('scraper-url').focus();
++      if (id === 'account-panel') refreshAccountPanel();
++      if (id === 'users-panel') refreshUsersList();
+     }
+     function closePanel(id) {
+       document.getElementById(id).classList.remove('open');
+@@ -2612,7 +2980,8 @@
+ 
+     // ── Helpers ────────────────────────────────────────────────────────────────────
+     function escHtml(s) {
+-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
++      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
++        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+     }
+ 
+     function formatText(text) {
+diff --git a/server.py b/server.py
+index 275d5f4..8c4883f 100644
+--- a/server.py
++++ b/server.py
+@@ -9,7 +9,6 @@ Rodar:
+ 
+ Abra http://localhost:8000
+ """
+-
+ import os
+ import json
+ import sys
+@@ -21,10 +20,11 @@ from contextlib import asynccontextmanager
+ from pathlib import Path
+ from typing import Optional, List
+ 
+-from fastapi import FastAPI, HTTPException, UploadFile, File
++from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
+ from fastapi.middleware.cors import CORSMiddleware
++from starlette.middleware.base import BaseHTTPMiddleware
+ from fastapi.staticfiles import StaticFiles
+-from fastapi.responses import FileResponse, StreamingResponse
++from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
+ from pydantic import BaseModel
+ 
+ sys.path.insert(0, str(Path(__file__).parent))
+@@ -40,7 +40,8 @@ if enable_hf_offline_if_cached(str(Path(__file__).parent / "config" / "config.ya
+ 
+ from src.database.models import RAGDatabase
+ from src.cache.cache_manager import CacheManager
+-from src.utils import list_documents, load_config
++from src.utils import list_documents, load_config, list_categories, get_document_category, GENERAL_CATEGORY
++from src.auth.auth_manager import create_token, verify_token, verify_password
+ 
+ logging.basicConfig(
+     level=logging.INFO,
+@@ -126,10 +127,15 @@ class AppState:
+         self.rebuild_status  = "idle"   # "idle" | "running" | "done" | "error"
+         self.rebuild_message = ""
+         self.rebuild_lock    = threading.Lock()
+-        # Histórico de conversa (últimas N trocas)
+-        self.chat_history: list = []
++        # Histórico de conversa por usuário (últimas N trocas). Um histórico
++        # único seria compartilhado entre todos: a pergunta e a resposta de um
++        # usuário entrariam no prompt de outro — inclusive conteúdo restrito.
++        self.chat_histories: dict = {}
+         self.MAX_HISTORY = 6   # últimas 6 trocas (12 mensagens)
+ 
++    def history_of(self, username: str) -> list:
++        return self.chat_histories.setdefault(username, [])
++
+     def _shared_embeddings(self):
+         if self.rag_system is not None and hasattr(self.rag_system, "embedding_manager"):
+             return self.rag_system.embedding_manager.get_embeddings()
+@@ -213,6 +219,55 @@ app.add_middleware(
+ )
+ 
+ 
++# ─── Autenticação (middleware) ─────────────────────────────────────────────
++# Exige token válido (Authorization: Bearer <token>) em toda rota, exceto as
++# públicas abaixo. O token é emitido por /api/auth/login.
++_PUBLIC_PATHS = {
++    "/", "/favicon.ico", "/api/auth/login",
++    # O Google redireciona o navegador direto para cá após o login OAuth2,
++    # sem conseguir enviar nosso token Bearer — tem que ficar público.
++    "/api/drive/callback",
++}
++_PUBLIC_PREFIXES = ("/static/",)
++
++
++class AuthMiddleware(BaseHTTPMiddleware):
++    async def dispatch(self, request: Request, call_next):
++        path = request.url.path
++        if (
++            request.method == "OPTIONS"
++            or path in _PUBLIC_PATHS
++            or path.startswith(_PUBLIC_PREFIXES)
++        ):
++            return await call_next(request)
++
++        auth_header = request.headers.get("Authorization", "")
++        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else None
++        user = verify_token(token) if token else None
++        if not user:
++            return JSONResponse(status_code=401, content={"detail": "Não autenticado. Faça login novamente."})
++
++        request.state.user = user
++        return await call_next(request)
++
++
++app.add_middleware(AuthMiddleware)
++
++
++def require_admin(request: Request):
++    """Levanta 403 se o usuário autenticado não for admin."""
++    if request.state.user["role"] != "admin":
++        raise HTTPException(status_code=403, detail="Acesso restrito a administradores.")
++
++
++def get_allowed_categories(request: Request):
++    """None para admin (sem restrição); lista de categorias para usuário comum."""
++    user = request.state.user
++    if user["role"] == "admin":
++        return None
++    return state.db.get_user_categories(user["username"])
++
++
+ # ─── Schemas ──────────────────────────────────────────────────────────────────
+ class InitRequest(BaseModel):
+     model_name:     Optional[str] = None
+@@ -240,6 +295,146 @@ class ModeChangeRequest(BaseModel):
+     mode: str
+ 
+ 
++class LoginRequest(BaseModel):
++    username: str
++    password: str
++
++
++class ChangePasswordRequest(BaseModel):
++    current_password: str
++    new_password:     str
++
++
++class CreateUserRequest(BaseModel):
++    username:   str
++    password:   str
++    role:       str = "user"          # "admin" | "user"
++    categories: List[str] = []        # ignorado se role == "admin"
++
++
++class SetCategoriesRequest(BaseModel):
++    categories: List[str]
++
++
++class ResetPasswordRequest(BaseModel):
++    new_password: str
++
++
++MIN_PASSWORD_LENGTH = 8
++
++
++def _check_password(password: str):
++    if len(password or "") < MIN_PASSWORD_LENGTH:
++        raise HTTPException(
++            status_code=400,
++            detail=f"A senha deve ter ao menos {MIN_PASSWORD_LENGTH} caracteres.",
++        )
++
++
++# ─── /api/auth ────────────────────────────────────────────────────────────────
++@app.post("/api/auth/login")
++def login(req: LoginRequest):
++    user = state.db.get_user_by_username(req.username)
++    if not user or not verify_password(req.password, user["password_hash"]):
++        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos.")
++    token = create_token(user["username"], user["role"])
++    return {
++        "token":    token,
++        "username": user["username"],
++        "role":     user["role"],
++    }
++
++
++@app.get("/api/auth/me")
++def auth_me(request: Request):
++    user = request.state.user
++    categories = get_allowed_categories(request)
++    return {
++        "username":   user["username"],
++        "role":       user["role"],
++        "categories": categories,   # None = admin (acesso total)
++    }
++
++
++@app.post("/api/auth/change-password")
++def change_password(req: ChangePasswordRequest, request: Request):
++    username = request.state.user["username"]
++    user = state.db.get_user_by_username(username)
++    if not user or not verify_password(req.current_password, user["password_hash"]):
++        raise HTTPException(status_code=401, detail="Senha atual incorreta.")
++    _check_password(req.new_password)
++    state.db.update_password(username, req.new_password)
++    return {"success": True}
++
++
++# ─── /api/admin/users — gestão de usuários (admin apenas) ────────────────────
++@app.get("/api/admin/users")
++def admin_list_users(request: Request):
++    require_admin(request)
++    return {"users": state.db.list_users()}
++
++
++@app.post("/api/admin/users")
++def admin_create_user(req: CreateUserRequest, request: Request):
++    require_admin(request)
++    username = req.username.strip()
++    if not username or not req.password:
++        raise HTTPException(status_code=400, detail="Usuário e senha são obrigatórios.")
++    if req.role not in ("admin", "user"):
++        raise HTTPException(status_code=400, detail="role deve ser 'admin' ou 'user'.")
++    _check_password(req.password)
++    try:
++        state.db.create_user(username, req.password, role=req.role)
++    except sqlite3.IntegrityError:
++        raise HTTPException(status_code=409, detail=f"Usuário '{username}' já existe.")
++    if req.role == "user" and req.categories:
++        state.db.set_user_categories(username, _sanitize_categories(req.categories))
++    return {"success": True, "username": username}
++
++
++@app.delete("/api/admin/users/{username}")
++def admin_delete_user(username: str, request: Request):
++    require_admin(request)
++    if username == request.state.user["username"]:
++        raise HTTPException(status_code=400, detail="Você não pode remover sua própria conta.")
++    if not state.db.delete_user(username):
++        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
++    return {"success": True}
++
++
++@app.put("/api/admin/users/{username}/categories")
++def admin_set_categories(username: str, req: SetCategoriesRequest, request: Request):
++    require_admin(request)
++    user = state.db.get_user_by_username(username)
++    if not user:
++        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
++    if user["role"] == "admin":
++        raise HTTPException(status_code=400, detail="Administradores já têm acesso a tudo.")
++    categories = _sanitize_categories(req.categories)
++    state.db.set_user_categories(username, categories)
++    return {"success": True, "categories": categories}
++
++
++@app.post("/api/admin/users/{username}/reset-password")
++def admin_reset_password(username: str, req: ResetPasswordRequest, request: Request):
++    require_admin(request)
++    _check_password(req.new_password)
++    if not state.db.update_password(username, req.new_password):
++        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
++    return {"success": True}
++
++
++@app.get("/api/categories")
++def get_categories(request: Request):
++    """Lista categorias existentes (subpastas). Usuário comum só vê as suas + 'geral'."""
++    all_cats = list_categories(DOCS_DIR)
++    allowed = get_allowed_categories(request)
++    if allowed is None:
++        return {"categories": all_cats}
++    visible = [c for c in all_cats if c in allowed]
++    return {"categories": visible, "assignable": visible}
++
++
+ # ─── /api/models — retorna modelos E modos (o frontend espera os dois) ───────
+ @app.get("/api/models")
+ def get_models():
+@@ -253,9 +448,10 @@ def get_models():
+ 
+ # ─── /api/status ─────────────────────────────────────────────────────────────
+ @app.get("/api/status")
+-def get_status():
++def get_status(request: Request):
+     s = state.rag_system.get_status() if state.rag_system else None
+-    docs = list_documents(DOCS_DIR)
++    # Nomes de arquivos de categorias restritas também são informação restrita
++    docs = _visible_documents(get_allowed_categories(request))
+     return {
+         "initialized":      state.rag_system is not None,
+         "system_ready":     bool(s and s["system_ready"]),
+@@ -267,9 +463,21 @@ def get_status():
+     }
+ 
+ 
++def _visible_documents(allowed) -> list:
++    docs = list_documents(DOCS_DIR)
++    if allowed is None:
++        return docs
++    return [
++        d for d in docs
++        if get_document_category(d, DOCS_DIR) == GENERAL_CATEGORY
++        or get_document_category(d, DOCS_DIR) in allowed
++    ]
++
++
+ # ─── /api/init — inicialização manual (fallback se lifespan falhou) ──────────
+ @app.post("/api/init")
+-def initialize(req: InitRequest):
++def initialize(req: InitRequest, request: Request):
++    require_admin(request)
+     try:
+         from src.rag_system import RAGSystem
+         model = req.model_name     or state.selected_model
+@@ -285,7 +493,8 @@ def initialize(req: InitRequest):
+ 
+ # ─── /api/build ───────────────────────────────────────────────────────────────
+ @app.post("/api/build")
+-def build_knowledge_base():
++def build_knowledge_base(request: Request):
++    require_admin(request)
+     if not state.rag_system:
+         raise HTTPException(status_code=400, detail="Sistema não inicializado.")
+     with state.rebuild_lock:
+@@ -316,7 +525,7 @@ def build_status():
+ 
+ 
+ # ─── /api/query ───────────────────────────────────────────────────────────────
+-def _prepare_query(req: "QueryRequest") -> tuple:
++def _prepare_query(req: "QueryRequest", request: Request) -> tuple:
+     """Valida a pergunta, aplica troca de modelo e retorna (question, mode)."""
+     question = (req.question or "").strip()
+     if not question:
+@@ -324,8 +533,10 @@ def _prepare_query(req: "QueryRequest") -> tuple:
+     if not state.rag_system or not state.rag_system.get_status()["system_ready"]:
+         raise HTTPException(status_code=400, detail="Sistema não está pronto. Construa a base de conhecimento primeiro.")
+ 
+-    # Permite trocar modelo/modo por query sem mudar o estado global
+-    if req.model_name and req.model_name != state.selected_model:
++    # O modelo é um só para o servidor inteiro: trocar aqui muda para todos.
++    # Por isso só o admin troca; para os demais, o pedido é ignorado.
++    is_admin = request.state.user["role"] == "admin"
++    if is_admin and req.model_name and req.model_name != state.selected_model:
+         try:
+             state.rag_system.change_model(req.model_name)
+             state.selected_model = req.model_name
+@@ -335,7 +546,7 @@ def _prepare_query(req: "QueryRequest") -> tuple:
+     return question, req.knowledge_mode or state.knowledge_mode
+ 
+ 
+-def _cached_response(question: str, mode: str, use_cache: bool):
++def _cached_response(question: str, mode: str, use_cache: bool, username: str = None):
+     """Resposta do cache semântico (no formato do /api/query) ou None."""
+     if not use_cache:
+         return None
+@@ -345,7 +556,8 @@ def _cached_response(question: str, mode: str, use_cache: bool):
+     if not cached:
+         return None
+     interaction_id = state.db.save_interaction(
+-        question=question, answer=cached["answer"], sources=cached["sources"], model_used="cache"
++        question=question, answer=cached["answer"], sources=cached["sources"],
++        model_used="cache", username=username,
+     )
+     return {
+         "answer":         cached["answer"],
+@@ -360,10 +572,17 @@ def _cached_response(question: str, mode: str, use_cache: bool):
+ 
+ 
+ @app.post("/api/query")
+-def query(req: QueryRequest):
+-    question, mode = _prepare_query(req)
+-
+-    cached = _cached_response(question, mode, req.use_cache)
++def query(req: QueryRequest, request: Request):
++    question, mode = _prepare_query(req, request)
++    allowed_categories = get_allowed_categories(request)
++    username = request.state.user["username"]
++
++    # Cache semântico é compartilhado entre usuários — só reaproveita a
++    # resposta em cache quando ela não depende de categorias restritas
++    # (ou seja, para admin, ou se o cache ainda não suporta por-usuário).
++    cached = None
++    if allowed_categories is None:
++        cached = _cached_response(question, mode, req.use_cache, username)
+     if cached:
+         return cached
+ 
+@@ -371,7 +590,8 @@ def query(req: QueryRequest):
+     result = state.rag_system.query(
+         question,
+         knowledge_mode=mode,
+-        chat_history=state.chat_history[-state.MAX_HISTORY:],
++        chat_history=state.history_of(username)[-state.MAX_HISTORY:],
++        allowed_categories=allowed_categories,
+     )
+     elapsed = round(time.time() - start, 2)
+ 
+@@ -381,23 +601,31 @@ def query(req: QueryRequest):
+         raise HTTPException(status_code=503, detail=result["answer"])
+ 
+     return _finish_query(
+-        question, result["answer"], result["sources"], mode, elapsed, result.get("timings")
++        question, result["answer"], result["sources"], mode, elapsed, result.get("timings"),
++        skip_cache_write=(allowed_categories is not None), username=username,
+     )
+ 
+ 
+-def _finish_query(question, answer, sources, mode, elapsed, timings=None) -> dict:
++def _finish_query(question, answer, sources, mode, elapsed, timings=None,
++                  skip_cache_write=False, username=None) -> dict:
+     """Histórico, cache e banco — comum a /api/query e /api/query/stream."""
+-    state.chat_history.append({"question": question, "answer": answer})
+-    if len(state.chat_history) > state.MAX_HISTORY:
+-        state.chat_history = state.chat_history[-state.MAX_HISTORY:]
+-
+-    state.cache.set(
+-        question=question, answer=answer, sources=sources,
+-        knowledge_mode=mode, model_name=state.selected_model,
+-    )
++    history = state.history_of(username)
++    history.append({"question": question, "answer": answer})
++    del history[:-state.MAX_HISTORY]
++
++    # O cache semântico é compartilhado por todo mundo. Uma resposta gerada
++    # com filtro de categoria (usuário comum) pode estar incompleta por faltar
++    # contexto restrito — nunca pode ser servida depois para um admin ou outro
++    # usuário com mais acesso. Só grava no cache quando NADA foi filtrado.
++    if not skip_cache_write:
++        state.cache.set(
++            question=question, answer=answer, sources=sources,
++            knowledge_mode=mode, model_name=state.selected_model,
++        )
+ 
+     interaction_id = state.db.save_interaction(
+-        question=question, answer=answer, sources=sources, model_used=state.selected_model
++        question=question, answer=answer, sources=sources,
++        model_used=state.selected_model, username=username,
+     )
+ 
+     return {
+@@ -414,7 +642,7 @@ def _finish_query(question, answer, sources, mode, elapsed, timings=None) -> dic
+ 
+ # ─── /api/query/stream ────────────────────────────────────────────────────────
+ @app.post("/api/query/stream")
+-def query_stream(req: QueryRequest):
++def query_stream(req: QueryRequest, request: Request):
+     """
+     Igual a /api/query, mas a resposta chega aos poucos (NDJSON: um JSON por linha).
+       {"type": "token", "text": "..."}         — pedaço da resposta
+@@ -422,10 +650,14 @@ def query_stream(req: QueryRequest):
+       {"type": "error", "detail": "..."}       — falha (nada é salvo)
+     O tempo total é o mesmo; o que muda é a primeira palavra aparecer em segundos.
+     """
+-    question, mode = _prepare_query(req)  # erros de validação → HTTP 400 normal
++    question, mode = _prepare_query(req, request)  # erros de validação → HTTP 400 normal
++    allowed_categories = get_allowed_categories(request)
++    username = request.state.user["username"]
+ 
+     def events():
+-        cached = _cached_response(question, mode, req.use_cache)
++        cached = None
++        if allowed_categories is None:
++            cached = _cached_response(question, mode, req.use_cache, username)
+         if cached:
+             yield json.dumps({"type": "done", **cached}, ensure_ascii=False) + "\n"
+             return
+@@ -434,12 +666,14 @@ def query_stream(req: QueryRequest):
+         for event in state.rag_system.query_stream(
+             question,
+             knowledge_mode=mode,
+-            chat_history=state.chat_history[-state.MAX_HISTORY:],
++            chat_history=state.history_of(username)[-state.MAX_HISTORY:],
++            allowed_categories=allowed_categories,
+         ):
+             if event["type"] == "done":
+                 elapsed = round(time.time() - start, 2)
+                 final = _finish_query(
+-                    question, event["answer"], event["sources"], mode, elapsed, event.get("timings")
++                    question, event["answer"], event["sources"], mode, elapsed, event.get("timings"),
++                    skip_cache_write=(allowed_categories is not None), username=username,
+                 )
+                 yield json.dumps({"type": "done", **final}, ensure_ascii=False) + "\n"
+             else:
+@@ -450,13 +684,17 @@ def query_stream(req: QueryRequest):
+ 
+ # ─── /api/feedback ────────────────────────────────────────────────────────────
+ @app.post("/api/feedback")
+-def submit_feedback(req: FeedbackRequest):
++def submit_feedback(req: FeedbackRequest, request: Request):
+     has_rating  = req.is_helpful is not None
+     has_comment = bool(req.comment and req.comment.strip())
+     if not has_rating and not has_comment:
+         raise HTTPException(status_code=400, detail="Adicione uma avaliação ou comentário.")
+     if not state.db.interaction_exists(req.interaction_id):
+         raise HTTPException(status_code=404, detail="Interação não encontrada.")
++    user = request.state.user
++    owner = state.db.get_interaction_owner(req.interaction_id)
++    if user["role"] != "admin" and owner != user["username"]:
++        raise HTTPException(status_code=403, detail="Você só pode avaliar as suas próprias respostas.")
+ 
+     state.db.save_feedback(
+         interaction_id=req.interaction_id,
+@@ -468,30 +706,52 @@ def submit_feedback(req: FeedbackRequest):
+ 
+ # ─── /api/chat/reset ──────────────────────────────────────────────────────────
+ @app.post("/api/chat/reset")
+-def chat_reset():
+-    """Limpa o histórico de conversa da sessão atual."""
+-    state.chat_history = []
++def chat_reset(request: Request):
++    """Limpa o histórico de conversa do usuário."""
++    state.chat_histories.pop(request.state.user["username"], None)
+     return {"success": True}
+ 
+ 
+ # ─── /api/documents ───────────────────────────────────────────────────────────
++def _safe_relative_path(rel_path: str) -> Path:
++    """
++    Resolve um caminho relativo dentro de DOCS_DIR, bloqueando path traversal
++    ("../../server.py"). Levanta HTTPException(400) se o alvo escapar da pasta.
++    """
++    base = Path(DOCS_DIR).resolve()
++    target = (base / rel_path).resolve()
++    if base not in target.parents and target != base:
++        raise HTTPException(status_code=400, detail="Caminho inválido.")
++    return target
++
++
+ @app.get("/api/documents")
+-def get_documents():
++def get_documents(request: Request):
++    allowed = get_allowed_categories(request)
+     docs = list_documents(DOCS_DIR)
+-    names = [os.path.basename(d) for d in docs]
+-    return {"documents": [{"name": n} for n in names], "count": len(names)}
+-
+-
+-@app.delete("/api/documents/{filename}")
+-def delete_document(filename: str):
+-    """Remove um documento da base. Dispara rebuild automático."""
+-    # Segurança: impede path traversal
+-    safe = Path(filename).name
+-    target = Path(DOCS_DIR) / safe
+-    if not target.exists():
+-        raise HTTPException(status_code=404, detail=f"Arquivo '{safe}' não encontrado.")
++    result = []
++    for d in docs:
++        category = get_document_category(d, DOCS_DIR)
++        if allowed is not None and category != GENERAL_CATEGORY and category not in allowed:
++            continue
++        rel = Path(d).resolve().relative_to(Path(DOCS_DIR).resolve()).as_posix()
++        result.append({"name": os.path.basename(d), "category": category, "path": rel})
++    return {"documents": result, "count": len(result)}
++
++
++@app.delete("/api/documents")
++def delete_document(path: str, request: Request):
++    """
++    Remove um documento da base (admin apenas). `path` é o caminho relativo
++    a data/documents/ devolvido por GET /api/documents (ex.: "fraude/a.pdf").
++    Dispara rebuild automático.
++    """
++    require_admin(request)
++    target = _safe_relative_path(path)
++    if not target.exists() or not target.is_file():
++        raise HTTPException(status_code=404, detail=f"Arquivo '{path}' não encontrado.")
+     target.unlink()
+-    logger.info(f"🗑 Documento removido: {safe}")
++    logger.info(f"🗑 Documento removido: {path}")
+     # Rebuild só se ainda houver documentos
+     remaining = list_documents(DOCS_DIR)
+     if remaining:
+@@ -506,20 +766,58 @@ def delete_document(filename: str):
+                 state.rag_system.reset()
+             except Exception as e:
+                 logger.error(f"Erro ao resetar RAGSystem: {e}")
+-    return {"success": True, "deleted": safe, "rebuild_started": bool(remaining)}
++    return {"success": True, "deleted": path, "rebuild_started": bool(remaining)}
++
++
++def _sanitize_categories(names) -> list:
++    """
++    Normaliza como o upload normaliza o nome da pasta. Sem isso, dar a um
++    usuário a categoria "Fraude" não liberaria a pasta "fraude".
++    """
++    cleaned = {_sanitize_category(n) for n in names if n and n.strip()}
++    cleaned.discard(GENERAL_CATEGORY)   # "geral" já é liberado para todos
++    return sorted(cleaned)
++
++
++def _sanitize_category(name: str) -> str:
++    """Normaliza o nome de uma categoria/pasta nova: minúsculas, sem espaços/acentos estranhos."""
++    import re, unicodedata
++    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
++    name = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip().lower()).strip("-")
++    return name or GENERAL_CATEGORY
+ 
+ 
+ @app.post("/api/upload")
+-async def upload_files(files: List[UploadFile] = File(...)):
+-    allowed = {".pdf", ".txt", ".docx", ".md"}
+-    dest    = Path(DOCS_DIR)
++async def upload_files(
++    request: Request,
++    files: List[UploadFile] = File(...),
++    category: str = Form(GENERAL_CATEGORY),
++):
++    allowed = get_allowed_categories(request)
++    category = GENERAL_CATEGORY if category == GENERAL_CATEGORY else _sanitize_category(category)
++
++    # Usuário comum só pode enviar para uma categoria à qual já tem acesso
++    # (não pode criar categoria nova nem enviar para uma que não é sua).
++    if allowed is not None and category != GENERAL_CATEGORY and category not in allowed:
++        raise HTTPException(
++            status_code=403,
++            detail=f"Você não tem permissão para enviar documentos para '{category}'."
++        )
++
++    allowed_fmt = {".pdf", ".txt", ".docx", ".md"}
++    dest = Path(DOCS_DIR) if category == GENERAL_CATEGORY else Path(DOCS_DIR) / category
+     dest.mkdir(parents=True, exist_ok=True)
+     saved, rejected = [], []
+     for f in files:
+         # Só o nome do arquivo: impede path traversal ("../../server.py")
+         name = Path(f.filename or "").name
+         ext = Path(name).suffix.lower()
+-        if not name or ext not in allowed:
++        if not name or ext not in allowed_fmt:
++            rejected.append(f.filename)
++            continue
++        if allowed is not None and (dest / name).exists():
++            # Usuário comum não substitui documento já existente (ex.: um
++            # arquivo do admin em "geral" com o mesmo nome)
+             rejected.append(f.filename)
+             continue
+         (dest / name).write_bytes(await f.read())
+@@ -547,7 +845,8 @@ def get_stats():
+ 
+ 
+ @app.post("/api/cache/clear")
+-def cache_clear():
++def cache_clear(request: Request):
++    require_admin(request)
+     state.cache.clear()
+     return {"success": True}
+ 
+@@ -570,7 +869,8 @@ def learning_status():
+ 
+ 
+ @app.post("/api/learn")
+-def run_learning():
++def run_learning(request: Request):
++    require_admin(request)
+     try:
+         from src.learning.feedback_learner import FeedbackLearner
+         learner = FeedbackLearner(ollama_model=state.selected_model)
+@@ -583,7 +883,8 @@ def run_learning():
+ 
+ 
+ @app.post("/api/learning/reset")
+-def reset_learning():
++def reset_learning(request: Request):
++    require_admin(request)
+     try:
+         from src.learning.learning_store import LearningStore
+         LearningStore().clear_all()  # reset() não existe: a rota sempre dava 500
+@@ -594,7 +895,8 @@ def reset_learning():
+ 
+ # ─── /api/settings ────────────────────────────────────────────────────────────
+ @app.post("/api/settings/model")
+-def change_model(req: ModelChangeRequest):
++def change_model(req: ModelChangeRequest, request: Request):
++    require_admin(request)
+     if req.model not in AVAILABLE_MODELS:
+         raise HTTPException(status_code=400, detail="Modelo desconhecido.")
+     state.selected_model = req.model
+@@ -607,7 +909,8 @@ def change_model(req: ModelChangeRequest):
+ 
+ 
+ @app.post("/api/settings/mode")
+-def change_mode(req: ModeChangeRequest):
++def change_mode(req: ModeChangeRequest, request: Request):
++    require_admin(request)
+     if req.mode not in KNOWLEDGE_MODES:
+         raise HTTPException(status_code=400, detail="Modo desconhecido.")
+     state.knowledge_mode = req.mode
+@@ -625,12 +928,14 @@ _drive = GoogleDriveConnector(docs_dir=DOCS_DIR)
+ 
+ 
+ @app.get("/api/drive/status")
+-def drive_status():
++def drive_status(request: Request):
++    require_admin(request)
+     return _drive.get_status()
+ 
+ 
+ @app.get("/api/drive/auth")
+-def drive_auth():
++def drive_auth(request: Request):
++    require_admin(request)
+     if not _drive.has_credentials_file():
+         raise HTTPException(
+             status_code=400,
+@@ -652,14 +957,16 @@ def drive_callback(code: str):
+ 
+ 
+ @app.get("/api/drive/files")
+-def drive_list_files(folder_id: Optional[str] = None):
++def drive_list_files(request: Request, folder_id: Optional[str] = None):
++    require_admin(request)
+     if not _drive.is_authenticated():
+         raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
+     return {"files": _drive.list_files(folder_id=folder_id)}
+ 
+ 
+ @app.post("/api/drive/sync")
+-def drive_sync(folder_id: Optional[str] = None):
++def drive_sync(request: Request, folder_id: Optional[str] = None):
++    require_admin(request)
+     if not _drive.is_authenticated():
+         raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
+     result = _drive.sync(folder_id=folder_id)
+@@ -669,7 +976,8 @@ def drive_sync(folder_id: Optional[str] = None):
+ 
+ 
+ @app.post("/api/drive/disconnect")
+-def drive_disconnect():
++def drive_disconnect(request: Request):
++    require_admin(request)
+     _drive.revoke()
+     return {"success": True}
+ 
+@@ -686,12 +994,14 @@ class ConfluenceConfigRequest(BaseModel):
+ 
+ 
+ @app.get("/api/confluence/status")
+-def confluence_status():
++def confluence_status(request: Request):
++    require_admin(request)
+     return _confluence.get_status()
+ 
+ 
+ @app.post("/api/confluence/config")
+-def confluence_config(req: ConfluenceConfigRequest):
++def confluence_config(req: ConfluenceConfigRequest, request: Request):
++    require_admin(request)
+     _confluence.save_config(req.url, req.email, req.token)
+     status = _confluence.get_status()
+     if not status["connected"]:
+@@ -700,21 +1010,24 @@ def confluence_config(req: ConfluenceConfigRequest):
+ 
+ 
+ @app.get("/api/confluence/spaces")
+-def confluence_spaces():
++def confluence_spaces(request: Request):
++    require_admin(request)
+     if not _confluence.is_configured():
+         raise HTTPException(status_code=400, detail="Confluence não configurado.")
+     return {"spaces": _confluence.list_spaces()}
+ 
+ 
+ @app.get("/api/confluence/pages")
+-def confluence_pages(space_key: str, limit: int = 50):
++def confluence_pages(space_key: str, request: Request, limit: int = 50):
++    require_admin(request)
+     if not _confluence.is_configured():
+         raise HTTPException(status_code=400, detail="Confluence não configurado.")
+     return {"pages": _confluence.list_pages(space_key, limit=limit)}
+ 
+ 
+ @app.post("/api/confluence/sync")
+-def confluence_sync(space_key: str, max_pages: int = 100):
++def confluence_sync(space_key: str, request: Request, max_pages: int = 100):
++    require_admin(request)
+     if not _confluence.is_configured():
+         raise HTTPException(status_code=400, detail="Confluence não configurado.")
+     result = _confluence.sync_space(space_key, max_pages=max_pages)
+@@ -724,7 +1037,8 @@ def confluence_sync(space_key: str, max_pages: int = 100):
+ 
+ 
+ @app.post("/api/confluence/sync-page")
+-def confluence_sync_page(page_id: str):
++def confluence_sync_page(page_id: str, request: Request):
++    require_admin(request)
+     if not _confluence.is_configured():
+         raise HTTPException(status_code=400, detail="Confluence não configurado.")
+     return _confluence.sync_page(page_id)
+@@ -740,11 +1054,13 @@ class ScrapeRequest(BaseModel):
+     max_pages: int   = 50
+ 
+ @app.get("/api/scraper/status")
+-def scraper_status():
++def scraper_status(request: Request):
++    require_admin(request)
+     return {"available": True, "docs_dir": DOCS_DIR}
+ 
+ @app.post("/api/scraper/sync")
+-def scraper_sync(req: ScrapeRequest):
++def scraper_sync(req: ScrapeRequest, request: Request):
++    require_admin(request)
+     if not req.url.startswith(("http://", "https://")):
+         raise HTTPException(status_code=400, detail="URL inválida. Use http:// ou https://")
+     depth = max(0, min(req.depth, 3))
+diff --git a/src/auth/__init__.py b/src/auth/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/src/auth/auth_manager.py b/src/auth/auth_manager.py
+new file mode 100644
+index 0000000..def60cf
+--- /dev/null
++++ b/src/auth/auth_manager.py
+@@ -0,0 +1,126 @@
++# src/auth/auth_manager.py
++"""
++Autenticação própria, sem dependências externas (sem PyJWT/bcrypt).
++
++- Senhas: hash PBKDF2-HMAC-SHA256 com salt aleatório por usuário.
++- Sessão: token assinado (HMAC-SHA256) no estilo JWT simplificado —
++  payload em base64 + assinatura, com expiração embutida. O segredo
++  (SECRET_KEY) é gerado uma vez e salvo em disco; se for perdido ou
++  trocado, todos os tokens emitidos antes deixam de ser válidos
++  (força um novo login — não é uma falha, é o comportamento esperado).
++
++Formato do token: "<payload_b64>.<assinatura_hex>"
++Payload: {"sub": username, "role": "admin"|"user", "exp": timestamp_unix}
++"""
++import base64
++import hashlib
++import hmac
++import json
++import logging
++import secrets
++import time
++from pathlib import Path
++
++logger = logging.getLogger(__name__)
++
++SECRET_KEY_FILE = Path("data/.secret_key")   # fica fora do Git (.gitignore)
++TOKEN_TTL_HOURS = 12
++
++PBKDF2_ITERATIONS = 200_000
++PBKDF2_ALGO       = "sha256"
++
++
++# ─── Segredo de assinatura ──────────────────────────────────────────────────
++def _load_or_create_secret() -> bytes:
++    """Carrega o segredo de assinatura de tokens, gerando um na primeira vez."""
++    SECRET_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
++    if SECRET_KEY_FILE.exists():
++        return SECRET_KEY_FILE.read_bytes()
++    secret = secrets.token_bytes(32)
++    SECRET_KEY_FILE.write_bytes(secret)
++    logger.info(f"🔑 Novo segredo de autenticação gerado em {SECRET_KEY_FILE}")
++    return secret
++
++
++_SECRET = None
++
++
++def _get_secret() -> bytes:
++    # Carregado no primeiro uso (não no import): os testes podem apontar
++    # SECRET_KEY_FILE para um diretório temporário antes.
++    global _SECRET
++    if _SECRET is None:
++        _SECRET = _load_or_create_secret()
++    return _SECRET
++
++
++# ─── Senhas ─────────────────────────────────────────────────────────────────
++def hash_password(password: str) -> str:
++    """Retorna 'salt_hex$hash_hex' para armazenar no banco."""
++    salt = secrets.token_hex(16)
++    digest = hashlib.pbkdf2_hmac(
++        PBKDF2_ALGO, password.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ITERATIONS
++    ).hex()
++    return f"{salt}${digest}"
++
++
++def verify_password(password: str, stored_hash: str) -> bool:
++    """Compara a senha informada com o hash salvo (comparação em tempo constante)."""
++    try:
++        salt, digest = stored_hash.split("$", 1)
++    except ValueError:
++        return False
++    check = hashlib.pbkdf2_hmac(
++        PBKDF2_ALGO, password.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ITERATIONS
++    ).hex()
++    return hmac.compare_digest(check, digest)
++
++
++# ─── Tokens de sessão ─────────────────────────────────────────────────────────
++def _b64_encode(data: dict) -> str:
++    raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
++    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
++
++
++def _b64_decode(token_part: str) -> dict:
++    padding = "=" * (-len(token_part) % 4)
++    raw = base64.urlsafe_b64decode(token_part + padding)
++    return json.loads(raw)
++
++
++def _sign(payload_b64: str) -> str:
++    return hmac.new(_get_secret(), payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
++
++
++def create_token(username: str, role: str, ttl_hours: float = TOKEN_TTL_HOURS) -> str:
++    payload = {
++        "sub": username,
++        "role": role,
++        "exp": int(time.time()) + int(ttl_hours * 3600),
++    }
++    payload_b64 = _b64_encode(payload)
++    signature   = _sign(payload_b64)
++    return f"{payload_b64}.{signature}"
++
++
++def verify_token(token: str) -> dict | None:
++    """
++    Valida assinatura e expiração. Retorna {"username", "role"} ou None.
++    """
++    if not token or "." not in token:
++        return None
++    payload_b64, signature = token.rsplit(".", 1)
++    expected = _sign(payload_b64)
++    if not hmac.compare_digest(expected, signature):
++        return None
++    try:
++        payload = _b64_decode(payload_b64)
++    except Exception:
++        return None
++    if payload.get("exp", 0) < time.time():
++        return None
++    username = payload.get("sub")
++    role     = payload.get("role")
++    if not username or role not in ("admin", "user"):
++        return None
++    return {"username": username, "role": role}
+diff --git a/src/cache/cache_manager.py b/src/cache/cache_manager.py
+index 0bc615f..e3c9a14 100644
+--- a/src/cache/cache_manager.py
++++ b/src/cache/cache_manager.py
+@@ -1,4 +1,5 @@
+ # src/cache/cache_manager.py
++import os
+ import sqlite3
+ import hashlib
+ import json
+@@ -13,7 +14,7 @@ class CacheManager:
+     
+     DEFAULT_SIMILARITY_THRESHOLD = 0.92
+ 
+-    def __init__(self, cache_db='data/response_cache.db', embedding_model=None,
++    def __init__(self, cache_db=None, embedding_model=None,
+                  similarity_threshold=None, embeddings_provider=None):
+         """
+         Inicializar cache
+@@ -26,7 +27,8 @@ class CacheManager:
+                                   pelo RAGSystem (ou None), para não carregar o
+                                   mesmo modelo duas vezes na memória
+         """
+-        self.cache_db = cache_db
++        self.cache_db = cache_db or os.getenv("RAG_CACHE_DB", "data/response_cache.db")
++        cache_db = self.cache_db
+         self.embedding_model = embedding_model
+         self.similarity_threshold = (
+             self.DEFAULT_SIMILARITY_THRESHOLD if similarity_threshold is None else similarity_threshold
+diff --git a/src/database/models.py b/src/database/models.py
+index 4f82356..3403234 100644
+--- a/src/database/models.py
++++ b/src/database/models.py
+@@ -3,17 +3,33 @@ import sqlite3
+ from datetime import datetime
+ from pathlib import Path
+ import json
++import logging
++
++from src.auth.auth_manager import hash_password
++
++logger = logging.getLogger(__name__)
++
++# Admin criado automaticamente quando ainda não existe nenhum usuário.
++# Usuário: ADMIN_USERNAME (padrão "admin"). Senha: ADMIN_PASSWORD, ou uma
++# senha aleatória mostrada UMA vez no log do primeiro startup. Uma senha fixa
++# no código (ex.: "admin123") ficaria pública no repositório.
++import os
++import secrets
++DEFAULT_ADMIN_USER = os.getenv("ADMIN_USERNAME", "admin")
+ 
+ class RAGDatabase:
+     """Gerenciar banco de dados SQLite do RAG"""
+     
+-    def __init__(self, db_path='data/rag_feedback.db'):
++    def __init__(self, db_path=None):
+         """
+         Inicializar banco de dados
+         
+         Args:
+             db_path: Caminho do arquivo SQLite
+         """
++        # RAG_DB_PATH permite apontar para outro arquivo (os testes usam isso
++        # para nunca tocar no banco real, onde ficam usuários e senhas)
++        db_path = db_path or os.getenv("RAG_DB_PATH", "data/rag_feedback.db")
+         self.db_path = db_path
+         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+         self.init_db()
+@@ -34,6 +50,12 @@ class RAGDatabase:
+                 model_used TEXT DEFAULT 'mistral'
+             )
+         """)
++
++        # Migração: quem fez cada pergunta (multiusuário). Bancos antigos
++        # ganham a coluna; interações anteriores ficam sem dono (NULL).
++        columns = {row[1] for row in cursor.execute("PRAGMA table_info(interactions)")}
++        if "username" not in columns:
++            cursor.execute("ALTER TABLE interactions ADD COLUMN username TEXT")
+         
+         # Tabela de feedback (👍👎)
+         cursor.execute("""
+@@ -58,11 +80,157 @@ class RAGDatabase:
+                 last_updated DATETIME DEFAULT CURRENT_TIMESTAMP
+             )
+         """)
+-        
++
++        # ── Multi-usuário ───────────────────────────────────────────────────
++        cursor.execute("""
++            CREATE TABLE IF NOT EXISTS users (
++                id INTEGER PRIMARY KEY AUTOINCREMENT,
++                username TEXT UNIQUE NOT NULL,
++                password_hash TEXT NOT NULL,
++                role TEXT NOT NULL CHECK(role IN ('admin', 'user')),
++                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
++            )
++        """)
++
++        # Categorias (= subpastas de data/documents/) que cada usuário comum
++        # pode consultar. Admin não precisa de linhas aqui: tem acesso total.
++        cursor.execute("""
++            CREATE TABLE IF NOT EXISTS user_categories (
++                user_id INTEGER NOT NULL,
++                category TEXT NOT NULL,
++                PRIMARY KEY (user_id, category),
++                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
++            )
++        """)
++
++        conn.commit()
++        conn.close()
++
++        self._bootstrap_admin()
++
++    # ── Usuários ──────────────────────────────────────────────────────────────
++
++    def _bootstrap_admin(self):
++        """Cria o primeiro admin automaticamente se ainda não existe ninguém."""
++        if self.user_count() > 0:
++            return
++        password = os.getenv("ADMIN_PASSWORD")
++        if password:
++            self.create_user(DEFAULT_ADMIN_USER, password, role="admin")
++            logger.warning(f"👤 Admin '{DEFAULT_ADMIN_USER}' criado com a senha de ADMIN_PASSWORD.")
++            return
++        password = secrets.token_urlsafe(9)
++        self.create_user(DEFAULT_ADMIN_USER, password, role="admin")
++        logger.warning(
++            "\n" + "=" * 60 +
++            f"\n👤 Admin criado: usuário '{DEFAULT_ADMIN_USER}' | senha '{password}'"
++            "\n   Anote agora — ela não será mostrada de novo."
++            "\n   Troque em Minha Conta após o primeiro login.\n" + "=" * 60
++        )
++
++    def user_count(self) -> int:
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        cursor.execute("SELECT COUNT(*) FROM users")
++        count = cursor.fetchone()[0]
++        conn.close()
++        return count
++
++    def create_user(self, username: str, password: str, role: str = "user") -> int:
++        """Cria um usuário novo. Levanta sqlite3.IntegrityError se já existir."""
++        if role not in ("admin", "user"):
++            raise ValueError("role deve ser 'admin' ou 'user'")
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        try:
++            cursor.execute(
++                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
++                (username.strip(), hash_password(password), role),
++            )
++            conn.commit()
++            return cursor.lastrowid
++        finally:
++            conn.close()
++
++    def get_user_by_username(self, username: str) -> dict | None:
++        conn = sqlite3.connect(self.db_path)
++        conn.row_factory = sqlite3.Row
++        cursor = conn.cursor()
++        cursor.execute("SELECT * FROM users WHERE username = ?", (username.strip(),))
++        row = cursor.fetchone()
++        conn.close()
++        return dict(row) if row else None
++
++    def list_users(self) -> list[dict]:
++        """Lista usuários com suas categorias permitidas (admin não tem lista — acesso total)."""
++        conn = sqlite3.connect(self.db_path)
++        conn.row_factory = sqlite3.Row
++        cursor = conn.cursor()
++        cursor.execute("SELECT id, username, role, created_at FROM users ORDER BY username")
++        users = [dict(r) for r in cursor.fetchall()]
++        for u in users:
++            cursor.execute("SELECT category FROM user_categories WHERE user_id = ?", (u["id"],))
++            u["categories"] = [r[0] for r in cursor.fetchall()]
++        conn.close()
++        return users
++
++    def delete_user(self, username: str) -> bool:
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        cursor.execute("SELECT id FROM users WHERE username = ?", (username.strip(),))
++        row = cursor.fetchone()
++        if not row:
++            conn.close()
++            return False
++        user_id = row[0]
++        cursor.execute("DELETE FROM user_categories WHERE user_id = ?", (user_id,))
++        cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
++        conn.commit()
++        conn.close()
++        return True
++
++    def update_password(self, username: str, new_password: str) -> bool:
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        cursor.execute(
++            "UPDATE users SET password_hash = ? WHERE username = ?",
++            (hash_password(new_password), username.strip()),
++        )
++        changed = cursor.rowcount > 0
++        conn.commit()
++        conn.close()
++        return changed
++
++    def get_user_categories(self, username: str) -> list[str]:
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        cursor.execute(
++            "SELECT category FROM user_categories "
++            "WHERE user_id = (SELECT id FROM users WHERE username = ?)",
++            (username.strip(),),
++        )
++        cats = [r[0] for r in cursor.fetchall()]
++        conn.close()
++        return cats
++
++    def set_user_categories(self, username: str, categories: list[str]):
++        conn = sqlite3.connect(self.db_path)
++        cursor = conn.cursor()
++        cursor.execute("SELECT id FROM users WHERE username = ?", (username.strip(),))
++        row = cursor.fetchone()
++        if not row:
++            conn.close()
++            raise ValueError(f"Usuário '{username}' não encontrado.")
++        user_id = row[0]
++        cursor.execute("DELETE FROM user_categories WHERE user_id = ?", (user_id,))
++        cursor.executemany(
++            "INSERT INTO user_categories (user_id, category) VALUES (?, ?)",
++            [(user_id, c.strip()) for c in categories if c.strip()],
++        )
+         conn.commit()
+         conn.close()
+     
+-    def save_interaction(self, question, answer, sources, model_used='mistral'):
++    def save_interaction(self, question, answer, sources, model_used='mistral', username=None):
+         """
+         Salvar pergunta e resposta
+         
+@@ -75,9 +243,9 @@ class RAGDatabase:
+         sources_json = json.dumps(sources) if sources else None
+         
+         cursor.execute("""
+-            INSERT INTO interactions (question, answer, sources, model_used)
+-            VALUES (?, ?, ?, ?)
+-        """, (question, answer, sources_json, model_used))
++            INSERT INTO interactions (question, answer, sources, model_used, username)
++            VALUES (?, ?, ?, ?, ?)
++        """, (question, answer, sources_json, model_used, username))
+         
+         interaction_id = cursor.lastrowid
+         conn.commit()
+@@ -115,6 +283,17 @@ class RAGDatabase:
+         finally:
+             conn.close()
+ 
++    def get_interaction_owner(self, interaction_id):
++        """Usuário que fez a pergunta (None se não existir ou se for anterior ao multiusuário)."""
++        conn = sqlite3.connect(self.db_path)
++        try:
++            row = conn.execute(
++                "SELECT username FROM interactions WHERE id = ?", (interaction_id,)
++            ).fetchone()
++            return row[0] if row else None
++        finally:
++            conn.close()
++
+     def get_statistics(self):
+         """Retornar estatísticas gerais"""
+         conn = sqlite3.connect(self.db_path)
+diff --git a/src/generation/llm_chain.py b/src/generation/llm_chain.py
+index 59fdcb5..596bf8e 100644
+--- a/src/generation/llm_chain.py
++++ b/src/generation/llm_chain.py
+@@ -4,6 +4,8 @@ import logging
+ import re
+ import time
+ 
++from src.utils import get_document_category, GENERAL_CATEGORY
++
+ logger = logging.getLogger(__name__)
+ 
+ # Respostas quando nenhum trecho relevante é encontrado. Os textos de
+@@ -147,6 +149,7 @@ class RAGChain:
+         max_tokens=500,
+         model_name='mistral',
+         knowledge_mode='docs_only',
++        documents_path='data/documents',
+     ):
+         """
+         Args:
+@@ -162,6 +165,7 @@ class RAGChain:
+         self.retriever      = retriever
+         self.temperature    = temperature
+         self.max_tokens     = max_tokens
++        self.documents_path = documents_path
+ 
+         logger.info(f"Inicializando LLM: model={model_name} | mode={knowledge_mode}")
+         self._load_llm(model_name)
+@@ -248,10 +252,35 @@ class RAGChain:
+             block += f"User: {t['question']}\nAssistant: {answer}\n"
+         return block
+ 
+-    def _prepare(self, question: str, mode: str, chat_history) -> tuple:
++    def _filter_by_category(self, docs: list, allowed_categories) -> list:
++        """
++        Remove chunks de categorias (subpastas) que o usuário não pode ver.
++
++        allowed_categories=None → sem filtro (admin: acesso total).
++        Documentos soltos na raiz de data/documents/ (GENERAL_CATEGORY) são
++        sempre liberados. O retriever já filtra antes do reranker; isto é uma
++        segunda trava, para nunca entregar ao LLM um trecho restrito.
++        """
++        if allowed_categories is None:
++            return docs
++        allowed = set(allowed_categories) | {GENERAL_CATEGORY}
++        kept = [
++            d for d in docs
++            if get_document_category(d.metadata.get("source", ""), self.documents_path) in allowed
++        ]
++        if len(kept) < len(docs):
++            logger.warning(f"🔒 {len(docs) - len(kept)} chunk(s) restrito(s) removido(s) após o reranker")
++        return kept
++
++    def _prepare(self, question: str, mode: str, chat_history, allowed_categories=None) -> tuple:
+         """Retrieval + montagem do prompt. Retorna (prompt, docs, segundos_retrieval)."""
+         t0 = time.perf_counter()
+-        docs = self.retriever.invoke(question)          # FAISS + reranker
++        if allowed_categories is None:
++            docs = self.retriever.invoke(question)          # FAISS + reranker
++        else:
++            # Filtro de categoria antes do reranker (ver RAGSystem)
++            docs = self.retriever.invoke(question, allowed_categories=allowed_categories)
++        docs = self._filter_by_category(docs, allowed_categories)
+         retrieval_sec = time.perf_counter() - t0
+ 
+         context  = "\n\n---\n\n".join(doc.page_content for doc in docs)
+@@ -260,7 +289,9 @@ class RAGChain:
+         template = PROMPTS.get(mode, PROMPTS['hybrid'])
+         prompt = template.format(
+             rules_block    = self._build_rules_block(),
+-            examples_block = self._build_examples_block(),
++            # Exemplos aprendidos são perguntas e respostas reais de outros
++            # usuários — podem citar documentos restritos. Só para acesso total.
++            examples_block = self._build_examples_block() if allowed_categories is None else "",
+             history_block  = self._build_history_block(chat_history),
+             context        = context,
+             question       = question,
+@@ -277,7 +308,8 @@ class RAGChain:
+             for doc in docs
+         ]
+ 
+-    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
++    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None,
++              allowed_categories: list = None) -> dict:
+         """
+         Faz uma pergunta ao RAG.
+ 
+@@ -285,6 +317,7 @@ class RAGChain:
+             question:       Pergunta do usuário
+             knowledge_mode: Sobrescreve o modo padrão se informado
+             chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
++            allowed_categories: Categorias que o usuário pode ver (None = sem restrição)
+ 
+         Returns:
+             {"answer": str, "sources": list[dict], "contexts": list[str],
+@@ -296,7 +329,7 @@ class RAGChain:
+         logger.info(f"Processando: '{question[:80]}' | modelo={self.model_name} | modo={mode}")
+ 
+         try:
+-            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
++            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history, allowed_categories)
+ 
+             if not docs and mode != 'hybrid':
+                 # Nada relevante nos documentos: no hybrid o modelo ainda pode
+@@ -341,7 +374,8 @@ class RAGChain:
+                 "timings": {},
+             }
+ 
+-    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
++    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None,
++                     allowed_categories: list = None):
+         """
+         Versão em streaming de query(). Gera eventos (dicts):
+           {"type": "token", "text": "..."}                  — pedaço da resposta
+@@ -352,7 +386,7 @@ class RAGChain:
+         logger.info(f"Processando (stream): '{question[:80]}' | modelo={self.model_name} | modo={mode}")
+ 
+         try:
+-            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history)
++            prompt, docs, retrieval_sec = self._prepare(question, mode, chat_history, allowed_categories)
+ 
+             if not docs and mode != 'hybrid':
+                 logger.info("Sem contexto relevante — resposta 'não encontrei' sem chamar o LLM")
+diff --git a/src/rag_system.py b/src/rag_system.py
+index 4c84ae3..1934742 100644
+--- a/src/rag_system.py
++++ b/src/rag_system.py
+@@ -6,7 +6,10 @@ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).parent.parent))
+ 
+-from src.utils import load_config, ensure_directories_exist, list_documents
++from src.utils import (
++    load_config, ensure_directories_exist, list_documents,
++    get_document_category, GENERAL_CATEGORY,
++)
+ from src.embeddings.embedding_manager import EmbeddingManager
+ from src.retrieval.vector_store import VectorStore, IndexOutdatedError
+ from src.generation.llm_chain import RAGChain
+@@ -29,6 +32,8 @@ class RAGSystem:
+     # Quantos candidatos o FAISS entrega ao reranker (etapa de recall).
+     # Pode ser sobrescrito em config.yaml → retrieval.pool_size
+     RETRIEVAL_POOL_SIZE = 40
++    # Usuário com acesso restrito: candidatos extras antes do filtro de categoria
++    RESTRICTED_POOL_FACTOR = 3
+ 
+     def __init__(
+         self,
+@@ -117,7 +122,17 @@ class RAGSystem:
+             )
+ 
+             base_retriever = self.vector_store.get_retriever(k=pool_size)
+-            retriever      = self._create_reranking_retriever(base_retriever, self.reranker, final_k)
++            # Para usuários com acesso restrito, o filtro de categoria remove
++            # candidatos ANTES do reranker; buscar mais candidatos garante que
++            # sobrem trechos permitidos suficientes.
++            total = self._index_size()
++            restricted_pool = self.compute_pool_size(pool_size * self.RESTRICTED_POOL_FACTOR, total or pool_size)
++            restricted_retriever = self.vector_store.get_retriever(k=restricted_pool)
++            retriever      = self._create_reranking_retriever(
++                base_retriever, self.reranker, final_k,
++                restricted_retriever=restricted_retriever,
++                documents_path=self.config['paths']['documents'],
++            )
+ 
+             self.llm_chain = RAGChain(
+                 retriever      = retriever,
+@@ -125,12 +140,19 @@ class RAGSystem:
+                 max_tokens     = self.config['generation']['max_tokens'],
+                 model_name     = self.model_name,
+                 knowledge_mode = self.knowledge_mode,
++                documents_path = self.config['paths']['documents'],
+             )
+ 
+         except Exception as e:
+             logger.error(f"Erro ao inicializar LLM: {e}")
+             self.llm_chain = None
+ 
++    def _index_size(self):
++        try:
++            return self.vector_store.vector_store.index.ntotal
++        except Exception:
++            return None
++
+     def _calculate_pool_size(self) -> int:
+         """Calcula pool de documentos para o FAISS (busca ampla antes do rerank)."""
+         desired = self.config.get('retrieval', {}).get('pool_size', self.RETRIEVAL_POOL_SIZE)
+@@ -153,17 +175,29 @@ class RAGSystem:
+         """
+         return max(1, min(desired, total))
+ 
+-    def _create_reranking_retriever(self, base_retriever, reranker, top_k: int):
++    def _create_reranking_retriever(self, base_retriever, reranker, top_k: int,
++                                    restricted_retriever=None, documents_path=None):
+         """Wrapper que aplica Cross-Encoder após busca vetorial."""
+ 
+         class RerankerRetriever:
+             def __init__(self, base_ret, rerank, k):
+                 self.base_retriever = base_ret
++                self.restricted_retriever = restricted_retriever or base_ret
+                 self.reranker       = rerank
+                 self.top_k          = k
+ 
+-            def invoke(self, query):
+-                candidates = self.base_retriever.invoke(query)
++            def invoke(self, query, allowed_categories=None):
++                if allowed_categories is None:
++                    candidates = self.base_retriever.invoke(query)
++                else:
++                    # Filtra ANTES do reranker: assim os top_k finais são os
++                    # melhores entre os trechos que o usuário pode ver. Filtrar
++                    # depois podia deixar o usuário sem nenhum trecho.
++                    allowed = set(allowed_categories) | {GENERAL_CATEGORY}
++                    candidates = [
++                        d for d in self.restricted_retriever.invoke(query)
++                        if get_document_category(d.metadata.get("source", ""), documents_path) in allowed
++                    ]
+                 return self.reranker.rerank(query, candidates, top_k=self.top_k)
+ 
+             def get_relevant_documents(self, query):
+@@ -234,14 +268,16 @@ class RAGSystem:
+             logger.error(f"❌ Erro: {e}")
+             return False
+ 
+-    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None) -> dict:
++    def query(self, question: str, knowledge_mode: str = None, chat_history: list = None,
++              allowed_categories: list = None) -> dict:
+         """
+         Faz uma pergunta ao sistema RAG.
+ 
+         Args:
+-            question:       Pergunta do usuário
+-            knowledge_mode: Sobrescreve o modo padrão se informado
+-            chat_history:   Trocas anteriores [{"question", "answer"}] (opcional)
++            question:           Pergunta do usuário
++            knowledge_mode:     Sobrescreve o modo padrão se informado
++            chat_history:       Trocas anteriores [{"question", "answer"}] (opcional)
++            allowed_categories: Categorias que o usuário pode ver (None = sem restrição)
+ 
+         Returns:
+             {"answer": str, "sources": list[dict]}
+@@ -253,17 +289,20 @@ class RAGSystem:
+                 "error":   True,
+             }
+         return self.llm_chain.query(
+-            question, knowledge_mode=knowledge_mode, chat_history=chat_history
++            question, knowledge_mode=knowledge_mode, chat_history=chat_history,
++            allowed_categories=allowed_categories,
+         )
+ 
+-    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None):
++    def query_stream(self, question: str, knowledge_mode: str = None, chat_history: list = None,
++                     allowed_categories: list = None):
+         """Versão em streaming de query(). Ver RAGChain.query_stream."""
+         if not self.retriever_ready or not self.llm_chain:
+             yield {"type": "error",
+                    "detail": "Sistema não está pronto. Construa a base de conhecimento primeiro."}
+             return
+         yield from self.llm_chain.query_stream(
+-            question, knowledge_mode=knowledge_mode, chat_history=chat_history
++            question, knowledge_mode=knowledge_mode, chat_history=chat_history,
++            allowed_categories=allowed_categories,
+         )
+ 
+     def reset(self):
+diff --git a/src/utils.py b/src/utils.py
+index fb92641..0823986 100644
+--- a/src/utils.py
++++ b/src/utils.py
+@@ -38,21 +38,51 @@ def ensure_directories_exist(config):
+             logger.info(f"✅ Diretório '{path}' pronto")
+ 
+ def list_documents(documents_path):
+-    """Listar documentos disponíveis"""
++    """
++    Listar documentos disponíveis, incluindo os dentro de subpastas
++    (cada subpasta = uma categoria usada no controle de acesso multi-usuário).
++    """
+     documents = []
+     supported_formats = ('.pdf', '.txt', '.docx', '.md')
+-    
+-    if not os.path.exists(documents_path):
++
++    base = Path(documents_path)
++    if not base.exists():
+         logger.warning(f"Diretório '{documents_path}' não existe")
+         return documents
+-    
+-    for file in os.listdir(documents_path):
+-        if file.endswith(supported_formats):
+-            full_path = os.path.join(documents_path, file)
+-            documents.append(full_path)
+-    
++
++    for path in base.rglob('*'):
++        if path.is_file() and path.suffix.lower() in supported_formats:
++            documents.append(str(path))
++
+     return documents
+ 
++
++# Categoria usada para arquivos soltos direto em data/documents/ (sem subpasta).
++# Esses são tratados como "conhecimento geral": visíveis a qualquer usuário
++# autenticado, sem precisar de permissão explícita.
++GENERAL_CATEGORY = "geral"
++
++
++def get_document_category(doc_path, documents_path) -> str:
++    """
++    Retorna a categoria de um documento = nome da primeira subpasta dentro
++    de data/documents/. Arquivos soltos na raiz caem em GENERAL_CATEGORY.
++    """
++    try:
++        rel = Path(doc_path).resolve().relative_to(Path(documents_path).resolve())
++    except ValueError:
++        return GENERAL_CATEGORY
++    parts = rel.parts
++    return parts[0] if len(parts) > 1 else GENERAL_CATEGORY
++
++
++def list_categories(documents_path) -> list:
++    """Lista as categorias (subpastas) que já existem em data/documents/."""
++    base = Path(documents_path)
++    if not base.exists():
++        return []
++    return sorted(p.name for p in base.iterdir() if p.is_dir() and not p.name.startswith('.'))
++
+ # Teste rápido
+ if __name__ == "__main__":
+     config = load_config()
+diff --git a/tests/conftest.py b/tests/conftest.py
+new file mode 100644
+index 0000000..29a13e9
+--- /dev/null
++++ b/tests/conftest.py
+@@ -0,0 +1,20 @@
++"""
++Configuração global dos testes.
++
++Roda antes de qualquer import do projeto: aponta banco, cache e segredo de
++login para um diretório temporário. Sem isso, importar server.py criaria o
++admin no banco REAL (data/rag_feedback.db), com uma senha que ficaria só na
++saída do pytest.
++"""
++import os
++import tempfile
++
++_TMP = tempfile.mkdtemp(prefix="rag-tests-")
++os.environ.setdefault("RAG_DB_PATH", os.path.join(_TMP, "rag_feedback.db"))
++os.environ.setdefault("RAG_CACHE_DB", os.path.join(_TMP, "response_cache.db"))
++os.environ.setdefault("ADMIN_PASSWORD", "senha-de-teste-123")
++
++from src.auth import auth_manager  # noqa: E402
++from pathlib import Path           # noqa: E402
++
++auth_manager.SECRET_KEY_FILE = Path(_TMP) / ".secret_key"
+diff --git a/tests/test_auth.py b/tests/test_auth.py
+new file mode 100644
+index 0000000..26c5eec
+--- /dev/null
++++ b/tests/test_auth.py
+@@ -0,0 +1,256 @@
++"""
++Testes do multiusuário: login, tokens, permissões de admin e isolamento
++entre usuários (categorias, histórico, cache, feedback, exemplos aprendidos).
++"""
++import sys
++import time
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).parent.parent))
++
++from fastapi.testclient import TestClient
++
++import server
++from server import app
++from src.auth import auth_manager
++from src.cache.cache_manager import CacheManager
++from src.database.models import RAGDatabase
++
++client = TestClient(app)
++
++
++@pytest.fixture(autouse=True)
++def env(tmp_path, monkeypatch):
++    monkeypatch.setattr(auth_manager, "SECRET_KEY_FILE", tmp_path / ".secret_key")
++    monkeypatch.setattr(auth_manager, "_SECRET", None)
++    monkeypatch.setenv("ADMIN_PASSWORD", "senha-admin-123")
++    docs = tmp_path / "documents"
++    (docs / "fraude").mkdir(parents=True)
++    (docs / "rh").mkdir()
++    (docs / "geral.txt").write_text("público", encoding="utf-8")
++    (docs / "fraude" / "casos.txt").write_text("restrito", encoding="utf-8")
++    (docs / "rh" / "salarios.txt").write_text("restrito", encoding="utf-8")
++    monkeypatch.setattr(server, "DOCS_DIR", str(docs))
++    db = RAGDatabase(db_path=str(tmp_path / "fb.db"))
++    db.create_user("ana", "senha-da-ana", role="user")
++    db.set_user_categories("ana", ["fraude"])
++    db.create_user("bruno", "senha-do-bruno", role="user")
++    monkeypatch.setattr(server.state, "db", db)
++    monkeypatch.setattr(server.state, "cache", CacheManager(cache_db=str(tmp_path / "cache.db")))
++    monkeypatch.setattr(server.state, "rag_system", None)
++    monkeypatch.setattr(server.state, "rebuild_status", "idle")
++    monkeypatch.setattr(server.state, "chat_histories", {})
++    monkeypatch.setattr(server.state, "selected_model", "mistral")
++    monkeypatch.setattr(server, "_rebuild_after_sync", lambda source="sync": None)
++    return docs
++
++
++def headers(username, role="user"):
++    return {"Authorization": "Bearer " + auth_manager.create_token(username, role)}
++
++
++ADMIN = lambda: headers("admin", "admin")   # noqa: E731
++ANA = lambda: headers("ana")                # noqa: E731  categoria: fraude
++BRUNO = lambda: headers("bruno")            # noqa: E731  nenhuma categoria
++
++
++# ── Senhas e tokens ───────────────────────────────────────────────────────────
++
++def test_password_hash_roundtrip():
++    h = auth_manager.hash_password("segredo-123")
++    assert auth_manager.verify_password("segredo-123", h)
++    assert not auth_manager.verify_password("errada", h)
++    assert h != auth_manager.hash_password("segredo-123")   # salt aleatório
++
++
++def test_token_roundtrip_and_tampering():
++    token = auth_manager.create_token("ana", "user")
++    assert auth_manager.verify_token(token) == {"username": "ana", "role": "user"}
++
++    payload, sig = token.rsplit(".", 1)
++    forged = auth_manager._b64_encode({"sub": "ana", "role": "admin", "exp": int(time.time()) + 999})
++    assert auth_manager.verify_token(f"{forged}.{sig}") is None     # promoção a admin
++    assert auth_manager.verify_token(payload + ".0" * 3) is None
++
++
++def test_expired_token_is_rejected():
++    assert auth_manager.verify_token(auth_manager.create_token("ana", "user", ttl_hours=-1)) is None
++
++
++# ── Bootstrap do admin ────────────────────────────────────────────────────────
++
++def test_bootstrap_admin_with_random_password(tmp_path, monkeypatch):
++    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
++    db = RAGDatabase(db_path=str(tmp_path / "novo.db"))
++    admin = db.get_user_by_username("admin")
++    assert admin["role"] == "admin"
++    # Nenhuma senha fixa conhecida funciona
++    for guess in ("admin123", "admin", ""):
++        assert not auth_manager.verify_password(guess, admin["password_hash"])
++
++
++def test_bootstrap_admin_from_env(tmp_path, monkeypatch):
++    monkeypatch.setenv("ADMIN_PASSWORD", "minha-senha-forte")
++    db = RAGDatabase(db_path=str(tmp_path / "novo.db"))
++    assert auth_manager.verify_password("minha-senha-forte", db.get_user_by_username("admin")["password_hash"])
++
++
++# ── Login e middleware ────────────────────────────────────────────────────────
++
++def test_routes_require_login():
++    assert client.get("/api/status").status_code == 401
++    assert client.get("/api/status", headers={"Authorization": "Bearer lixo.abc"}).status_code == 401
++
++
++def test_public_routes():
++    assert client.get("/").status_code == 200
++
++
++def test_login():
++    ok = client.post("/api/auth/login", json={"username": "ana", "password": "senha-da-ana"})
++    assert ok.status_code == 200 and ok.json()["role"] == "user"
++    assert client.get("/api/auth/me", headers={"Authorization": "Bearer " + ok.json()["token"]}).json()["categories"] == ["fraude"]
++
++    bad = client.post("/api/auth/login", json={"username": "ana", "password": "errada"})
++    assert bad.status_code == 401
++
++
++@pytest.mark.parametrize("method, path", [
++    ("post", "/api/build"),
++    ("get", "/api/admin/users"),
++    ("post", "/api/cache/clear"),
++    ("post", "/api/settings/model"),
++    ("delete", "/api/documents?path=geral.txt"),
++    ("post", "/api/learn"),
++    ("get", "/api/drive/status"),
++])
++def test_admin_only_routes(method, path):
++    kwargs = {"json": {"model": "mistral"}} if path.endswith("/model") else {}
++    assert getattr(client, method)(path, headers=ANA(), **kwargs).status_code == 403
++
++
++# ── Gestão de usuários ────────────────────────────────────────────────────────
++
++def test_create_user_rejects_weak_password():
++    r = client.post("/api/admin/users", headers=ADMIN(),
++                    json={"username": "carla", "password": "123", "role": "user"})
++    assert r.status_code == 400
++
++
++def test_categories_are_normalized_like_folders():
++    """'Fraude ' precisa liberar a pasta 'fraude'; 'geral' já é de todos."""
++    client.post("/api/admin/users", headers=ADMIN(),
++                json={"username": "carla", "password": "senha-da-carla", "role": "user",
++                      "categories": ["Fraude ", "geral", "RH"]})
++    assert server.state.db.get_user_categories("carla") == ["fraude", "rh"]
++
++
++# ── Isolamento por categoria ──────────────────────────────────────────────────
++
++def test_documents_list_is_filtered():
++    names = lambda h: sorted(d["path"] for d in client.get("/api/documents", headers=h).json()["documents"])  # noqa: E731
++    assert names(ANA()) == ["fraude/casos.txt", "geral.txt"]
++    assert names(BRUNO()) == ["geral.txt"]
++    assert len(names(ADMIN())) == 3
++
++
++def test_status_does_not_leak_restricted_file_names():
++    docs = client.get("/api/status", headers=BRUNO()).json()["documents"]
++    assert docs == ["geral.txt"]
++
++
++def test_user_cannot_upload_to_other_category():
++    r = client.post("/api/upload", headers=BRUNO(), data={"category": "rh"},
++                    files={"files": ("x.txt", b"x", "text/plain")})
++    assert r.status_code == 403
++
++
++def test_user_cannot_overwrite_existing_document(env):
++    r = client.post("/api/upload", headers=BRUNO(), data={"category": "geral"},
++                    files={"files": ("geral.txt", b"sobrescrito", "text/plain")})
++    assert r.json()["saved"] == []
++    assert (env / "geral.txt").read_text(encoding="utf-8") == "público"
++
++
++def test_delete_uses_relative_path_and_blocks_traversal(env):
++    assert client.delete("/api/documents?path=../fb.db", headers=ADMIN()).status_code == 400
++    assert client.delete("/api/documents?path=fraude/casos.txt", headers=ADMIN()).status_code == 200
++    assert not (env / "fraude" / "casos.txt").exists()
++
++
++# ── Consultas: categorias, histórico, cache, modelo ───────────────────────────
++
++class _Rag:
++    def __init__(self):
++        self.calls = []
++
++    def get_status(self):
++        return {"system_ready": True, "vector_store_ready": True}
++
++    def change_model(self, name):
++        self.calls.append(("change_model", name))
++
++    def query(self, question, knowledge_mode=None, chat_history=None, allowed_categories=None):
++        self.calls.append(("query", question, chat_history, allowed_categories))
++        return {"answer": f"resposta para {question}", "sources": [], "error": False}
++
++
++@pytest.fixture
++def rag(monkeypatch):
++    r = _Rag()
++    monkeypatch.setattr(server.state, "rag_system", r)
++    return r
++
++
++def ask(h, question, **extra):
++    return client.post("/api/query", headers=h, json={"question": question, "use_cache": True, **extra})
++
++
++def test_query_passes_user_categories(rag):
++    ask(ANA(), "p1")
++    ask(ADMIN(), "p2")
++    assert rag.calls[0][3] == ["fraude"]
++    assert rag.calls[1][3] is None
++
++
++def test_chat_history_is_per_user(rag):
++    """Antes o histórico era global: a conversa da Ana ia para o prompt do Bruno."""
++    ask(ANA(), "pergunta sobre fraude")
++    ask(BRUNO(), "pergunta do bruno")
++    bruno_history = rag.calls[1][2]
++    assert bruno_history == []
++    ask(ANA(), "e o segundo caso?")
++    assert rag.calls[2][2][0]["question"] == "pergunta sobre fraude"
++
++
++def test_restricted_answers_never_enter_the_cache(rag):
++    ask(ANA(), "quais casos de fraude?")
++    assert server.state.cache.get_statistics()["cached_responses"] == 0
++    ask(ADMIN(), "pergunta do admin")
++    assert server.state.cache.get_statistics()["cached_responses"] == 1
++
++
++def test_non_admin_cannot_switch_global_model(rag):
++    ask(ANA(), "p", model_name="qwen3:8b")
++    assert server.state.selected_model == "mistral"
++    assert ("change_model", "qwen3:8b") not in rag.calls
++    ask(ADMIN(), "p", model_name="qwen3:8b")
++    assert server.state.selected_model == "qwen3:8b"
++
++
++def test_interactions_record_user_and_feedback_is_owner_only(rag):
++    iid = ask(ANA(), "p").json()["interaction_id"]
++    assert server.state.db.get_interaction_owner(iid) == "ana"
++    fb = {"interaction_id": iid, "is_helpful": True}
++    assert client.post("/api/feedback", headers=BRUNO(), json=fb).status_code == 403
++    assert client.post("/api/feedback", headers=ANA(), json=fb).status_code == 200
++
++
++def test_chat_reset_only_clears_own_history(rag):
++    ask(ANA(), "a")
++    ask(BRUNO(), "b")
++    client.post("/api/chat/reset", headers=ANA())
++    assert "ana" not in server.state.chat_histories
++    assert server.state.chat_histories["bruno"]
+diff --git a/tests/test_retrieval_pipeline.py b/tests/test_retrieval_pipeline.py
+index d442f3a..ca3c187 100644
+--- a/tests/test_retrieval_pipeline.py
++++ b/tests/test_retrieval_pipeline.py
+@@ -119,7 +119,7 @@ class TestChatHistory:
+         calls = {}
+ 
+         class _Chain:
+-            def query(self, question, knowledge_mode=None, chat_history=None):
++            def query(self, question, knowledge_mode=None, chat_history=None, allowed_categories=None):
+                 calls["history"] = chat_history
+                 return {"answer": "ok", "sources": []}
+ 
+@@ -614,3 +614,59 @@ def test_concise_refusal_is_normalized(chain):
+             return "Unanswerable (Dyrrachium is mentioned, but its location is not specified)"
+     chain.llm = _LLM()
+     assert chain.query("Where was Dyrrachium?", knowledge_mode="concise")["answer"] == "unanswerable"
++
++
++# ── 19. Multiusuário: filtro antes do reranker e exemplos aprendidos ─────────
++
++def test_category_filter_runs_before_reranker(tmp_path):
++    """
++    Antes o filtro rodava depois do reranker: se os top_k fossem restritos,
++    o usuário ficava sem nenhum trecho, mesmo havendo trechos permitidos.
++    """
++    docs_dir = tmp_path / "documents"
++    restricted = [Document(page_content=f"r{i}", metadata={"source": str(docs_dir / "rh" / f"r{i}.txt")})
++                  for i in range(4)]
++    allowed = [Document(page_content="a", metadata={"source": str(docs_dir / "fraude" / "a.txt")}),
++               Document(page_content="g", metadata={"source": str(docs_dir / "geral.txt")})]
++
++    class _Ret:
++        def invoke(self, q):
++            return restricted + allowed          # restritos vêm primeiro
++
++    class _Rerank:
++        def rerank(self, q, candidates, top_k):
++            self.seen = candidates
++            return candidates[:top_k]
++
++    rr = _Rerank()
++    rag = RAGSystem.__new__(RAGSystem)
++    retriever = rag._create_reranking_retriever(_Ret(), rr, 2, restricted_retriever=_Ret(),
++                                                documents_path=str(docs_dir))
++
++    result = retriever.invoke("q", allowed_categories=["fraude"])
++    assert [d.page_content for d in result] == ["a", "g"]
++    assert all("rh" not in d.metadata["source"] for d in rr.seen)
++    # Sem restrição (admin): sem filtro
++    assert len(retriever.invoke("q")) == 2 and rr.seen[0].page_content == "r0"
++
++
++def test_learned_examples_not_shown_to_restricted_users(chain):
++    class _Store:
++        def load_rules(self):
++            return []
++
++        def load_examples(self, limit):
++            return [{"question": "casos de fraude?", "good_answer": "CONTEUDO-RESTRITO"}]
++
++    chain.learning_store = _Store()
++    chain.documents_path = "data/documents"
++
++    class _Ret:
++        def invoke(self, q, allowed_categories=None):
++            return [Document(page_content="contexto", metadata={"source": "data/documents/geral.txt"})]
++    chain.retriever = _Ret()
++
++    chain.query("pergunta", allowed_categories=["rh"])
++    assert "CONTEUDO-RESTRITO" not in chain.llm.prompt
++    chain.query("pergunta")                       # admin
++    assert "CONTEUDO-RESTRITO" in chain.llm.prompt
+diff --git a/tests/test_server.py b/tests/test_server.py
+index 69185bf..9505c3c 100644
+--- a/tests/test_server.py
++++ b/tests/test_server.py
+@@ -24,6 +24,8 @@ from server import app
+ from src.cache.cache_manager import CacheManager
+ from src.database.models import RAGDatabase
+ 
++from src.auth import auth_manager
++
+ client = TestClient(app)
+ _REAL_REBUILD = server._rebuild_after_sync
+ 
+@@ -32,6 +34,10 @@ _REAL_REBUILD = server._rebuild_after_sync
+ 
+ @pytest.fixture(autouse=True)
+ def isolated_state(tmp_path, monkeypatch):
++    # Segredo dos tokens em tmp (não cria data/.secret_key no repositório)
++    monkeypatch.setattr(auth_manager, "SECRET_KEY_FILE", tmp_path / ".secret_key")
++    monkeypatch.setattr(auth_manager, "_SECRET", None)
++    monkeypatch.setenv("ADMIN_PASSWORD", "senha-admin-123")
+     """Banco, cache e documentos em tmp; rebuild desligado."""
+     docs = tmp_path / "documents"
+     docs.mkdir()
+@@ -40,6 +46,10 @@ def isolated_state(tmp_path, monkeypatch):
+     monkeypatch.setattr(server.state, "cache", CacheManager(cache_db=str(tmp_path / "cache.db")))
+     monkeypatch.setattr(server.state, "rag_system", None)
+     monkeypatch.setattr(server.state, "rebuild_status", "idle")
++    monkeypatch.setattr(server.state, "chat_histories", {})
++    # Os testes rodam como o admin criado no banco temporário
++    monkeypatch.setitem(client.headers, "Authorization",
++                        "Bearer " + auth_manager.create_token("admin", "admin"))
+     monkeypatch.setattr(server, "_rebuild_after_sync", lambda source="sync": None)
+     yield docs
+ 
+@@ -269,12 +279,12 @@ class TestQuery:
+             def get_status(self):
+                 return {"system_ready": True}
+ 
+-            def query(self, question, knowledge_mode=None, chat_history=None):
++            def query(self, question, knowledge_mode=None, chat_history=None, **kwargs):
+                 received["history"] = chat_history
+                 return {"answer": "resposta", "sources": []}
+ 
+         server.state.rag_system = _Rag()
+-        server.state.chat_history = [{"question": "antes", "answer": "x"}]
++        server.state.chat_histories["admin"] = [{"question": "antes", "answer": "x"}]
+         try:
+             response = client.post(
+                 "/api/query", json={"question": "agora", "use_cache": False}
+@@ -282,7 +292,7 @@ class TestQuery:
+             assert response.status_code == 200
+             assert received["history"] == [{"question": "antes", "answer": "x"}]
+         finally:
+-            server.state.chat_history = []
++            server.state.chat_histories.clear()
+ 
+ 
+ # ── Streaming ─────────────────────────────────────────────────────────────────
+@@ -297,7 +307,7 @@ class _StreamingRag:
+     def get_status(self):
+         return {"system_ready": True}
+ 
+-    def query_stream(self, question, knowledge_mode=None, chat_history=None):
++    def query_stream(self, question, knowledge_mode=None, chat_history=None, **kwargs):
+         yield from self._events
+ 
+ 
+@@ -333,12 +343,11 @@ class TestQueryStream:
+             {"type": "token", "text": "par"},
+             {"type": "error", "detail": "Ollama fora do ar"},
+         ]))
+-        monkeypatch.setattr(server.state, "chat_history", [])
+         events = _read_ndjson(client.post("/api/query/stream", json={"question": "oi"}))
+ 
+         assert events[-1] == {"type": "error", "detail": "Ollama fora do ar"}
+         assert server.state.cache.get_statistics()["cached_responses"] == 0
+-        assert server.state.chat_history == []
++        assert server.state.chat_histories.get("admin", []) == []
+ 
+     def test_stream_serves_cache_hit_as_single_done(self, monkeypatch):
+         monkeypatch.setattr(server.state, "rag_system", _StreamingRag([]))
+@@ -365,7 +374,7 @@ def test_query_error_returns_503_and_is_not_cached(monkeypatch):
+         def get_status(self):
+             return {"system_ready": True}
+ 
+-        def query(self, question, knowledge_mode=None, chat_history=None):
++        def query(self, question, knowledge_mode=None, chat_history=None, **kwargs):
+             return {"answer": "Desculpe, ocorreu um erro: connection refused",
+                     "sources": [], "error": True}
+ 

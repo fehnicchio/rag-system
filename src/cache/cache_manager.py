@@ -1,4 +1,5 @@
 # src/cache/cache_manager.py
+import os
 import sqlite3
 import hashlib
 import json
@@ -13,7 +14,7 @@ class CacheManager:
     
     DEFAULT_SIMILARITY_THRESHOLD = 0.92
 
-    def __init__(self, cache_db='data/response_cache.db', embedding_model=None,
+    def __init__(self, cache_db=None, embedding_model=None,
                  similarity_threshold=None, embeddings_provider=None):
         """
         Inicializar cache
@@ -26,7 +27,8 @@ class CacheManager:
                                   pelo RAGSystem (ou None), para não carregar o
                                   mesmo modelo duas vezes na memória
         """
-        self.cache_db = cache_db
+        self.cache_db = cache_db or os.getenv("RAG_CACHE_DB", "data/response_cache.db")
+        cache_db = self.cache_db
         self.embedding_model = embedding_model
         self.similarity_threshold = (
             self.DEFAULT_SIMILARITY_THRESHOLD if similarity_threshold is None else similarity_threshold

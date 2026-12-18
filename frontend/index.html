@@ -1439,6 +1439,26 @@
     <p id="init-status" style="font-size:12px;color:var(--text-dim)"></p>
   </div>
 
+  <!-- Login overlay -->
+  <div id="login-overlay" style="display:none;position:fixed;inset:0;z-index:10000;
+       background:var(--bg);flex-direction:column;align-items:center;
+       justify-content:center;gap:16px;padding:24px">
+    <div class="init-logo">📚</div>
+    <h1 style="margin:0">RAG System</h1>
+    <p style="color:var(--text-secondary);font-size:13px;margin:0 0 8px">Entre para continuar</p>
+    <form id="login-form" style="width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px"
+          onsubmit="event.preventDefault(); doLogin();">
+      <input id="login-username" type="text" placeholder="Usuário" autocomplete="username" required
+             style="width:100%;padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);
+                    border-radius:var(--radius-sm);color:var(--text-primary);font-size:14px;outline:none;box-sizing:border-box">
+      <input id="login-password" type="password" placeholder="Senha" autocomplete="current-password" required
+             style="width:100%;padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);
+                    border-radius:var(--radius-sm);color:var(--text-primary);font-size:14px;outline:none;box-sizing:border-box">
+      <button type="submit" class="btn-primary" id="login-btn">Entrar</button>
+      <p id="login-error" style="display:none;color:var(--red);font-size:12.5px;text-align:center;margin:0"></p>
+    </form>
+  </div>
+
   <!-- App shell -->
   <div id="app">
 
@@ -1458,13 +1478,13 @@
           <span class="btn-icon">📄</span> Documentos
           <span class="btn-badge" id="doc-count-badge" style="display:none"></span>
         </button>
-        <button class="sidebar-btn" id="sb-drive" onclick="openPanel('drive-panel')">
+        <button class="sidebar-btn admin-only" id="sb-drive" onclick="openPanel('drive-panel')">
           <span class="btn-icon">☁️</span> Google Drive
         </button>
-        <button class="sidebar-btn" id="sb-confluence" onclick="openPanel('confluence-panel')">
+        <button class="sidebar-btn admin-only" id="sb-confluence" onclick="openPanel('confluence-panel')">
           <span class="btn-icon">📘</span> Confluence
         </button>
-        <button class="sidebar-btn" id="sb-scraper" onclick="openPanel('scraper-panel')">
+        <button class="sidebar-btn admin-only" id="sb-scraper" onclick="openPanel('scraper-panel')">
           <span class="btn-icon">🌐</span> Web Scraper
         </button>
         <button class="sidebar-btn" id="sb-stats" onclick="openPanel('stats-panel')">
@@ -1480,18 +1500,25 @@
 
       <div class="sidebar-section">
         <div class="sidebar-label">Ações</div>
-        <button class="sidebar-btn" id="sb-build" onclick="buildKnowledgeBase()">
+        <button class="sidebar-btn admin-only" id="sb-build" onclick="buildKnowledgeBase()">
           <span class="btn-icon">🔨</span> Construir Base
         </button>
-        <button class="sidebar-btn" onclick="clearCache()">
+        <button class="sidebar-btn admin-only" onclick="clearCache()">
           <span class="btn-icon">🗑️</span> Limpar Cache
         </button>
         <button class="sidebar-btn" onclick="newChat()">
           <span class="btn-icon">↺</span> Nova Conversa
         </button>
+        <button class="sidebar-btn admin-only" id="sb-users" onclick="openPanel('users-panel')">
+          <span class="btn-icon">👥</span> Usuários
+        </button>
       </div>
 
       <div class="sidebar-bottom">
+        <button class="sidebar-btn" id="account-btn" onclick="openPanel('account-panel')" style="margin-bottom:4px">
+          <span class="btn-icon">👤</span>
+          <span id="account-label">—</span>
+        </button>
         <button class="sidebar-btn" id="status-btn">
           <span class="status-dot" id="status-dot"></span>
           <span id="status-label">Verificando...</span>
@@ -1551,8 +1578,8 @@
               <button class="tray-close" onclick="closeTray()">✕</button>
             </div>
 
-            <div class="options-section-title">Modelo</div>
-            <div class="model-grid" id="model-grid"><!-- JS --></div>
+            <div class="options-section-title admin-only">Modelo</div>
+            <div class="model-grid admin-only" id="model-grid"><!-- JS --></div>
 
             <div class="options-section-title">Modo de conhecimento</div>
             <div class="mode-grid" id="mode-grid"><!-- JS --></div>
@@ -1597,6 +1624,22 @@
         <div id="doc-list" style="display:flex;flex-direction:column;gap:4px"></div>
       </div>
 
+      <div style="margin-bottom:12px">
+        <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:4px">
+          Categoria de destino
+        </label>
+        <select id="upload-category-select"
+                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                       border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          <option value="geral">📁 Geral (visível para todos)</option>
+        </select>
+        <div id="upload-new-category-row" class="admin-only" style="display:none;margin-top:6px">
+          <input id="upload-new-category" type="text" placeholder="ou crie uma categoria nova (ex: fraude)"
+                 style="width:100%;padding:7px 12px;background:var(--bg-input);border:1px solid var(--border);
+                        border-radius:var(--radius-sm);color:var(--text-primary);font-size:12.5px;outline:none;box-sizing:border-box">
+        </div>
+      </div>
+
       <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
         <div class="dz-icon">📂</div>
         <p>Clique ou arraste arquivos aqui</p>
@@ -1610,6 +1653,61 @@
         <button class="btn-primary" id="upload-btn" onclick="uploadFiles()" disabled>
           ⬆ Enviar arquivos
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account panel -->
+  <div class="panel-overlay" id="account-panel" onclick="handleOverlayClick(event,'account-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>👤 Minha Conta <button class="panel-close" onclick="closePanel('account-panel')">✕</button></h2>
+
+      <div style="margin-bottom:18px;font-size:13px;color:var(--text-secondary)">
+        Usuário: <strong id="acc-username" style="color:var(--text-primary)">—</strong><br>
+        Perfil: <strong id="acc-role" style="color:var(--text-primary)">—</strong>
+      </div>
+
+      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Trocar senha</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+        <input id="acc-current-pw" type="password" placeholder="Senha atual"
+               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
+        <input id="acc-new-pw" type="password" placeholder="Nova senha"
+               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
+        <button class="btn-primary" onclick="changeOwnPassword()">Salvar nova senha</button>
+      </div>
+
+      <button class="btn-secondary danger" onclick="logout()">🚪 Sair</button>
+    </div>
+  </div>
+
+  <!-- Users panel (admin) -->
+  <div class="panel-overlay" id="users-panel" onclick="handleOverlayClick(event,'users-panel')">
+    <div class="panel" onclick="event.stopPropagation()">
+      <h2>👥 Usuários <button class="panel-close" onclick="closePanel('users-panel')">✕</button></h2>
+
+      <div id="users-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px;max-height:260px;overflow-y:auto"></div>
+
+      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">Novo usuário</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <input id="nu-username" type="text" placeholder="Nome de usuário"
+               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
+        <input id="nu-password" type="password" placeholder="Senha inicial"
+               style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none;box-sizing:border-box">
+        <select id="nu-role" onchange="toggleNewUserCategories()"
+                style="width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border);
+                       border-radius:var(--radius-sm);color:var(--text-primary);font-size:13px;outline:none">
+          <option value="user">Usuário comum</option>
+          <option value="admin">Administrador</option>
+        </select>
+        <div id="nu-categories-box">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px">Categorias permitidas</div>
+          <div id="nu-categories-list" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+        </div>
+        <button class="btn-primary" onclick="createUser()">➕ Criar usuário</button>
       </div>
     </div>
   </div>
@@ -1644,7 +1742,7 @@
           <div class="stat-lbl">Taxa de acerto cache</div>
         </div>
       </div>
-      <button class="btn-secondary danger" onclick="clearCache()">🗑️ Limpar cache</button>
+      <button class="btn-secondary danger admin-only" onclick="clearCache()">🗑️ Limpar cache</button>
     </div>
   </div>
 
@@ -1673,7 +1771,7 @@
         <div id="rules-list" style="display:flex;flex-direction:column;gap:4px"></div>
       </div>
 
-      <div style="display:flex;gap:8px">
+      <div style="display:flex;gap:8px" class="admin-only">
         <button class="btn-secondary danger" onclick="resetLearning()">Resetar</button>
         <button class="btn-primary" id="learn-btn" onclick="runLearning()">
           🔍 Analisar e Aprender
@@ -1839,7 +1937,7 @@
 
       <!-- Depth selector (oculto por padrão) -->
       <div id="scraper-depth-row" style="display:none;margin-bottom:16px;
-         background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px">
+         background:var(--bg-surface);border-radius:var(--radius-sm);padding:12px">
         <label style="font-size:11.5px;color:var(--text-dim);display:block;margin-bottom:8px">
           Profundidade de crawling
         </label>
@@ -1898,7 +1996,7 @@
   <!-- Rebuild progress banner -->
   <!-- Rebuild progress — canto inferior esquerdo ao lado do status do sistema -->
   <div id="rebuild-banner" style="display:none;position:fixed;bottom:14px;left:14px;
-     background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius);
+     background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);
      padding:7px 14px;font-size:12px;color:var(--text-secondary);
      align-items:center;gap:8px;z-index:9999;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:280px">
     <span id="rebuild-banner-icon">⏳</span>
@@ -1920,10 +2018,101 @@
       submittedFeedback: new Set(),
       systemReady: false,
       isQuerying: false,
+      auth: { token: null, username: null, role: null, categories: null },
     };
 
-    // ── Init ──────────────────────────────────────────────────────────────────────
+    const AUTH_TOKEN_KEY = 'rag_token';
+
+    // ── Autenticação ───────────────────────────────────────────────────────────────
     async function init() {
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (!token) { showLogin(); return; }
+      state.auth.token = token;
+      try {
+        const me = await apiFetch('/api/auth/me');
+        applyAuth(me);
+      } catch (e) {
+        showLogin();
+        return;
+      }
+      await bootApp();
+    }
+
+    function showLogin() {
+      document.getElementById('init-overlay').classList.add('hidden');
+      const el = document.getElementById('login-overlay');
+      el.style.display = 'flex';
+      setTimeout(() => document.getElementById('login-username')?.focus(), 50);
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn = document.getElementById('login-btn');
+      const errEl = document.getElementById('login-error');
+      errEl.style.display = 'none';
+      if (!username || !password) return;
+      btn.disabled = true; btn.textContent = 'Entrando...';
+      try {
+        const res = await fetch(API + '/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: 'Falha no login.' }));
+          throw new Error(err.detail || 'Falha no login.');
+        }
+        const data = await res.json();
+        localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+        state.auth.token = data.token;
+        applyAuth(data);
+        document.getElementById('login-overlay').style.display = 'none';
+        document.getElementById('app').style.display = '';
+        document.getElementById('init-overlay').classList.remove('hidden');
+        await bootApp();
+      } catch (e) {
+        errEl.textContent = e.message;
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Entrar';
+      }
+    }
+
+    function applyAuth(me) {
+      state.auth.username = me.username;
+      state.auth.role = me.role;
+      state.auth.categories = me.categories;  // null = admin (sem restrição)
+      const label = document.getElementById('account-label');
+      if (label) label.textContent = me.username;
+      toggleAdminUI(me.role === 'admin');
+    }
+
+    function toggleAdminUI(isAdmin) {
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.style.display = isAdmin ? '' : 'none';
+      });
+    }
+
+    function logout() {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      location.reload();
+    }
+
+    function authHeaders() {
+      return state.auth.token ? { 'Authorization': 'Bearer ' + state.auth.token } : {};
+    }
+
+    function handleUnauthorized() {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      state.auth = { token: null, username: null, role: null, categories: null };
+      document.getElementById('app').style.display = 'none';
+      showLogin();
+      toast('Sessão expirada. Faça login novamente.', 'error');
+    }
+
+    // ── Boot do app (depois do login) ───────────────────────────────────────────────
+    async function bootApp() {
       setInitStatus('Carregando modelos disponíveis...');
       try {
         const [modelsRes, statusRes] = await Promise.all([
@@ -1946,8 +2135,8 @@
         state.selectedMode = statusRes.knowledge_mode || state.selectedMode;
         updateStatusUI(statusRes);
 
-        if (!statusRes.initialized) {
-          // lifespan falhou — tenta inicializar manualmente
+        if (!statusRes.initialized && state.auth.role === 'admin') {
+          // lifespan falhou — tenta inicializar manualmente (só admin pode)
           setInitStatus('Inicializando sistema...');
           await initRAG();
         } else {
@@ -1956,6 +2145,7 @@
 
         await refreshDocList();
         await refreshLearningStatus();
+        await refreshCategories();
 
         document.getElementById('init-overlay').classList.add('hidden');
       } catch (e) {
@@ -1986,10 +2176,14 @@
     async function apiFetch(path, method = 'GET', body = null) {
       const opts = {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...authHeaders() },
       };
       if (body) opts.body = JSON.stringify(body);
       const res = await fetch(API + path, opts);
+      if (res.status === 401) {
+        handleUnauthorized();
+        throw new Error('Não autenticado.');
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
         throw new Error(err.detail || res.statusText);
@@ -2190,9 +2384,13 @@
     async function streamQuery(body, onToken) {
       const res = await fetch(API + '/api/query/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(body),
       });
+      if (res.status === 401) {
+        handleUnauthorized();
+        throw new Error('Não autenticado.');
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
         throw new Error(err.detail || res.statusText);
@@ -2422,13 +2620,16 @@
         const badge = document.getElementById('doc-count-badge');
         badge.textContent = res.count;
         badge.style.display = res.count > 0 ? '' : 'none';
-        const docs = (res.documents || []).map(d => typeof d === 'string' ? { name: d } : d);
+        const isAdmin = state.auth.role === 'admin';
+        const docs = (res.documents || []).map(d => typeof d === 'string' ? { name: d, category: 'geral', path: d } : d);
         list.innerHTML = docs.map(d => `
       <div class="file-item">
         <span class="fi-icon">${docIcon(d.name)}</span>
         <span class="fi-name">${escHtml(d.name)}</span>
-        <button class="fb-btn" style="margin-left:auto;font-size:11px;color:var(--text-dim)"
-                onclick="deleteDocument('${escHtml(d.name).replace(/'/g, "\\'")}')" title="Remover documento">🗑</button>
+        <span class="cat-badge" style="font-size:10px;color:var(--text-dim);background:var(--bg-input);
+              border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap">${escHtml(d.category)}</span>
+        ${isAdmin ? `<button class="fb-btn" style="margin-left:auto;font-size:11px;color:var(--text-dim)"
+                data-path="${escHtml(d.path)}" onclick="deleteDocument(this.dataset.path)" title="Remover documento">🗑</button>` : ''}
       </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim);padding:4px">Nenhum documento</div>';
       } catch { }
     }
@@ -2437,11 +2638,11 @@
       return { pdf: '📕', txt: '📝', md: '📋', docx: '📘' }[ext] || '📄';
     }
 
-    async function deleteDocument(name) {
-      if (!confirm(`Remover "${name}" da base de conhecimento?`)) return;
+    async function deleteDocument(path) {
+      if (!confirm(`Remover "${path}" da base de conhecimento?`)) return;
       try {
-        const r = await apiFetch(`/api/documents/${encodeURIComponent(name)}`, 'DELETE');
-        toast(`🗑 "${name}" removido.`, 'success');
+        const r = await apiFetch(`/api/documents?path=${encodeURIComponent(path)}`, 'DELETE');
+        toast(`🗑 "${path}" removido.`, 'success');
         refreshDocList();
         if (r.rebuild_started) startRebuildPolling();
       } catch (e) {
@@ -2474,15 +2675,31 @@
       if (!stagedFiles.length) return;
       const btn = document.getElementById('upload-btn');
       btn.disabled = true; btn.textContent = 'Enviando...';
+
+      let category = document.getElementById('upload-category-select').value;
+      const newCatInput = document.getElementById('upload-new-category');
+      if (state.auth.role === 'admin' && newCatInput && newCatInput.value.trim()) {
+        category = newCatInput.value.trim();
+      }
+
       const fd = new FormData();
       stagedFiles.forEach(f => fd.append('files', f));
+      fd.append('category', category);
       try {
-        const res = await fetch(API + '/api/upload', { method: 'POST', body: fd });
+        const res = await fetch(API + '/api/upload', {
+          method: 'POST', body: fd, headers: authHeaders(),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: res.statusText }));
+          throw new Error(err.detail || res.statusText);
+        }
         const data = await res.json();
         toast(`✅ ${data.total} arquivo(s) enviado(s)!`, 'success');
         stagedFiles = [];
         renderStaged();
         refreshDocList();
+        refreshCategories();
+        if (newCatInput) newCatInput.value = '';
         if (data.rebuild_started) startRebuildPolling();
       } catch (e) {
         toast('Erro no upload: ' + e.message, 'error');
@@ -2501,6 +2718,155 @@
       renderStaged();
       document.getElementById('upload-btn').disabled = stagedFiles.length === 0;
     });
+
+    // ── Categorias ─────────────────────────────────────────────────────────────────
+    async function refreshCategories() {
+      try {
+        const res = await apiFetch('/api/categories');
+        const sel = document.getElementById('upload-category-select');
+        if (!sel) return;
+        const current = sel.value;
+        const cats = res.categories || [];
+        sel.innerHTML = '<option value="geral">📁 Geral (visível para todos)</option>' +
+          cats.filter(c => c !== 'geral').map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+        if ([...sel.options].some(o => o.value === current)) sel.value = current;
+      } catch { }
+    }
+
+    // ── Conta ──────────────────────────────────────────────────────────────────────
+    function refreshAccountPanel() {
+      document.getElementById('acc-username').textContent = state.auth.username || '—';
+      document.getElementById('acc-role').textContent = state.auth.role === 'admin' ? 'Administrador' : 'Usuário';
+      document.getElementById('acc-current-pw').value = '';
+      document.getElementById('acc-new-pw').value = '';
+    }
+
+    async function changeOwnPassword() {
+      const current = document.getElementById('acc-current-pw').value;
+      const next = document.getElementById('acc-new-pw').value;
+      if (!current || !next) { toast('Preencha a senha atual e a nova senha.', 'error'); return; }
+      try {
+        await apiFetch('/api/auth/change-password', 'POST', { current_password: current, new_password: next });
+        toast('Senha alterada com sucesso!', 'success');
+        document.getElementById('acc-current-pw').value = '';
+        document.getElementById('acc-new-pw').value = '';
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    // ── Usuários (admin) ───────────────────────────────────────────────────────────
+    async function refreshUsersList() {
+      try {
+        const [usersRes, catsRes] = await Promise.all([
+          apiFetch('/api/admin/users'),
+          apiFetch('/api/categories'),
+        ]);
+        renderUsersList(usersRes.users || []);
+        renderNewUserCategories(catsRes.categories || []);
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    function renderUsersList(users) {
+      const list = document.getElementById('users-list');
+      list.innerHTML = users.map(u => `
+    <div class="file-item" style="flex-direction:column;align-items:flex-start;gap:4px;padding:8px 10px">
+      <div style="display:flex;align-items:center;width:100%;gap:6px">
+        <span class="fi-icon">${u.role === 'admin' ? '👑' : '👤'}</span>
+        <span class="fi-name" style="font-weight:600">${escHtml(u.username)}</span>
+        <span class="cat-badge" style="font-size:10px;color:var(--text-dim);background:var(--bg-input);
+              border-radius:4px;padding:1px 6px">${u.role === 'admin' ? 'admin' : 'usuário'}</span>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="fb-btn" style="font-size:11px;color:var(--text-dim)"
+                  data-user="${escHtml(u.username)}" onclick="resetUserPasswordUI(this.dataset.user)" title="Redefinir senha">🔑</button>
+          ${u.username !== state.auth.username ? `<button class="fb-btn" style="font-size:11px;color:var(--text-dim)"
+                  data-user="${escHtml(u.username)}" onclick="deleteUserUI(this.dataset.user)" title="Remover usuário">🗑</button>` : ''}
+        </div>
+      </div>
+      ${u.role === 'admin' ? '' : `
+      <div style="font-size:11px;color:var(--text-dim);width:100%">
+        Categorias: ${(u.categories || []).length ? (u.categories || []).map(escHtml).join(', ') : '(nenhuma)'}
+      </div>
+      <button class="fb-btn" style="font-size:11px" data-user="${escHtml(u.username)}"
+              data-categories="${escHtml(JSON.stringify(u.categories || []))}"
+              onclick="setUserCategoriesUI(this.dataset.user, JSON.parse(this.dataset.categories))">✏️ Editar categorias</button>
+      `}
+    </div>`).join('') || '<div style="font-size:12px;color:var(--text-dim);padding:4px">Nenhum usuário</div>';
+    }
+
+    function renderNewUserCategories(cats) {
+      const box = document.getElementById('nu-categories-list');
+      box.innerHTML = cats.map(c => `
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;background:var(--bg-input);
+           border-radius:4px;padding:3px 8px;cursor:pointer">
+      <input type="checkbox" value="${escHtml(c)}" class="nu-cat-check" style="margin:0"> ${escHtml(c)}
+    </label>`).join('') || '<span style="font-size:12px;color:var(--text-dim)">Nenhuma categoria ainda. Crie uma ao enviar um documento.</span>';
+      toggleNewUserCategories();
+    }
+
+    function toggleNewUserCategories() {
+      const role = document.getElementById('nu-role').value;
+      document.getElementById('nu-categories-box').style.display = role === 'admin' ? 'none' : '';
+    }
+
+    async function createUser() {
+      const username = document.getElementById('nu-username').value.trim();
+      const password = document.getElementById('nu-password').value;
+      const role = document.getElementById('nu-role').value;
+      const categories = [...document.querySelectorAll('.nu-cat-check:checked')].map(c => c.value);
+      if (!username || !password) { toast('Preencha usuário e senha.', 'error'); return; }
+      try {
+        await apiFetch('/api/admin/users', 'POST', { username, password, role, categories });
+        toast(`✅ Usuário "${username}" criado!`, 'success');
+        document.getElementById('nu-username').value = '';
+        document.getElementById('nu-password').value = '';
+        document.getElementById('nu-role').value = 'user';
+        toggleNewUserCategories();
+        refreshUsersList();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    async function deleteUserUI(username) {
+      if (!confirm(`Remover o usuário "${username}"?`)) return;
+      try {
+        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}`, 'DELETE');
+        toast(`🗑 Usuário "${username}" removido.`, 'success');
+        refreshUsersList();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    async function resetUserPasswordUI(username) {
+      const newPassword = prompt(`Nova senha para "${username}":`);
+      if (!newPassword) return;
+      try {
+        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}/reset-password`, 'POST', { new_password: newPassword });
+        toast(`🔑 Senha de "${username}" redefinida.`, 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    async function setUserCategoriesUI(username, currentCategories) {
+      const input = prompt(
+        `Categorias para "${username}" (separadas por vírgula):`,
+        (currentCategories || []).join(', ')
+      );
+      if (input === null) return;
+      const categories = input.split(',').map(c => c.trim()).filter(Boolean);
+      try {
+        await apiFetch(`/api/admin/users/${encodeURIComponent(username)}/categories`, 'PUT', { categories });
+        toast(`✅ Categorias de "${username}" atualizadas.`, 'success');
+        refreshUsersList();
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
 
     // ── Stats ──────────────────────────────────────────────────────────────────────
     async function refreshStats() {
@@ -2588,10 +2954,12 @@
       document.getElementById(id).classList.add('open');
       if (id === 'stats-panel') refreshStats();
       if (id === 'learn-panel') refreshLearningStatus();
-      if (id === 'upload-panel') refreshDocList();
+      if (id === 'upload-panel') { refreshDocList(); refreshCategories(); }
       if (id === 'drive-panel') refreshDriveStatus();
       if (id === 'confluence-panel') refreshConfluenceStatus();
       if (id === 'scraper-panel') document.getElementById('scraper-url').focus();
+      if (id === 'account-panel') refreshAccountPanel();
+      if (id === 'users-panel') refreshUsersList();
     }
     function closePanel(id) {
       document.getElementById(id).classList.remove('open');
@@ -2612,7 +2980,8 @@
 
     // ── Helpers ────────────────────────────────────────────────────────────────────
     function escHtml(s) {
-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function formatText(text) {

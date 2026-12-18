@@ -9,7 +9,6 @@ Rodar:
 
 Abra http://localhost:8000
 """
-
 import os
 import json
 import sys
@@ -21,10 +20,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional, List
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -40,7 +40,8 @@ if enable_hf_offline_if_cached(str(Path(__file__).parent / "config" / "config.ya
 
 from src.database.models import RAGDatabase
 from src.cache.cache_manager import CacheManager
-from src.utils import list_documents, load_config
+from src.utils import list_documents, load_config, list_categories, get_document_category, GENERAL_CATEGORY
+from src.auth.auth_manager import create_token, verify_token, verify_password
 
 logging.basicConfig(
     level=logging.INFO,
@@ -126,9 +127,14 @@ class AppState:
         self.rebuild_status  = "idle"   # "idle" | "running" | "done" | "error"
         self.rebuild_message = ""
         self.rebuild_lock    = threading.Lock()
-        # Histórico de conversa (últimas N trocas)
-        self.chat_history: list = []
+        # Histórico de conversa por usuário (últimas N trocas). Um histórico
+        # único seria compartilhado entre todos: a pergunta e a resposta de um
+        # usuário entrariam no prompt de outro — inclusive conteúdo restrito.
+        self.chat_histories: dict = {}
         self.MAX_HISTORY = 6   # últimas 6 trocas (12 mensagens)
+
+    def history_of(self, username: str) -> list:
+        return self.chat_histories.setdefault(username, [])
 
     def _shared_embeddings(self):
         if self.rag_system is not None and hasattr(self.rag_system, "embedding_manager"):
@@ -213,6 +219,55 @@ app.add_middleware(
 )
 
 
+# ─── Autenticação (middleware) ─────────────────────────────────────────────
+# Exige token válido (Authorization: Bearer <token>) em toda rota, exceto as
+# públicas abaixo. O token é emitido por /api/auth/login.
+_PUBLIC_PATHS = {
+    "/", "/favicon.ico", "/api/auth/login",
+    # O Google redireciona o navegador direto para cá após o login OAuth2,
+    # sem conseguir enviar nosso token Bearer — tem que ficar público.
+    "/api/drive/callback",
+}
+_PUBLIC_PREFIXES = ("/static/",)
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if (
+            request.method == "OPTIONS"
+            or path in _PUBLIC_PATHS
+            or path.startswith(_PUBLIC_PREFIXES)
+        ):
+            return await call_next(request)
+
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else None
+        user = verify_token(token) if token else None
+        if not user:
+            return JSONResponse(status_code=401, content={"detail": "Não autenticado. Faça login novamente."})
+
+        request.state.user = user
+        return await call_next(request)
+
+
+app.add_middleware(AuthMiddleware)
+
+
+def require_admin(request: Request):
+    """Levanta 403 se o usuário autenticado não for admin."""
+    if request.state.user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Acesso restrito a administradores.")
+
+
+def get_allowed_categories(request: Request):
+    """None para admin (sem restrição); lista de categorias para usuário comum."""
+    user = request.state.user
+    if user["role"] == "admin":
+        return None
+    return state.db.get_user_categories(user["username"])
+
+
 # ─── Schemas ──────────────────────────────────────────────────────────────────
 class InitRequest(BaseModel):
     model_name:     Optional[str] = None
@@ -240,6 +295,146 @@ class ModeChangeRequest(BaseModel):
     mode: str
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password:     str
+
+
+class CreateUserRequest(BaseModel):
+    username:   str
+    password:   str
+    role:       str = "user"          # "admin" | "user"
+    categories: List[str] = []        # ignorado se role == "admin"
+
+
+class SetCategoriesRequest(BaseModel):
+    categories: List[str]
+
+
+class ResetPasswordRequest(BaseModel):
+    new_password: str
+
+
+MIN_PASSWORD_LENGTH = 8
+
+
+def _check_password(password: str):
+    if len(password or "") < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A senha deve ter ao menos {MIN_PASSWORD_LENGTH} caracteres.",
+        )
+
+
+# ─── /api/auth ────────────────────────────────────────────────────────────────
+@app.post("/api/auth/login")
+def login(req: LoginRequest):
+    user = state.db.get_user_by_username(req.username)
+    if not user or not verify_password(req.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos.")
+    token = create_token(user["username"], user["role"])
+    return {
+        "token":    token,
+        "username": user["username"],
+        "role":     user["role"],
+    }
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    user = request.state.user
+    categories = get_allowed_categories(request)
+    return {
+        "username":   user["username"],
+        "role":       user["role"],
+        "categories": categories,   # None = admin (acesso total)
+    }
+
+
+@app.post("/api/auth/change-password")
+def change_password(req: ChangePasswordRequest, request: Request):
+    username = request.state.user["username"]
+    user = state.db.get_user_by_username(username)
+    if not user or not verify_password(req.current_password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Senha atual incorreta.")
+    _check_password(req.new_password)
+    state.db.update_password(username, req.new_password)
+    return {"success": True}
+
+
+# ─── /api/admin/users — gestão de usuários (admin apenas) ────────────────────
+@app.get("/api/admin/users")
+def admin_list_users(request: Request):
+    require_admin(request)
+    return {"users": state.db.list_users()}
+
+
+@app.post("/api/admin/users")
+def admin_create_user(req: CreateUserRequest, request: Request):
+    require_admin(request)
+    username = req.username.strip()
+    if not username or not req.password:
+        raise HTTPException(status_code=400, detail="Usuário e senha são obrigatórios.")
+    if req.role not in ("admin", "user"):
+        raise HTTPException(status_code=400, detail="role deve ser 'admin' ou 'user'.")
+    _check_password(req.password)
+    try:
+        state.db.create_user(username, req.password, role=req.role)
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail=f"Usuário '{username}' já existe.")
+    if req.role == "user" and req.categories:
+        state.db.set_user_categories(username, _sanitize_categories(req.categories))
+    return {"success": True, "username": username}
+
+
+@app.delete("/api/admin/users/{username}")
+def admin_delete_user(username: str, request: Request):
+    require_admin(request)
+    if username == request.state.user["username"]:
+        raise HTTPException(status_code=400, detail="Você não pode remover sua própria conta.")
+    if not state.db.delete_user(username):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    return {"success": True}
+
+
+@app.put("/api/admin/users/{username}/categories")
+def admin_set_categories(username: str, req: SetCategoriesRequest, request: Request):
+    require_admin(request)
+    user = state.db.get_user_by_username(username)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    if user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Administradores já têm acesso a tudo.")
+    categories = _sanitize_categories(req.categories)
+    state.db.set_user_categories(username, categories)
+    return {"success": True, "categories": categories}
+
+
+@app.post("/api/admin/users/{username}/reset-password")
+def admin_reset_password(username: str, req: ResetPasswordRequest, request: Request):
+    require_admin(request)
+    _check_password(req.new_password)
+    if not state.db.update_password(username, req.new_password):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    return {"success": True}
+
+
+@app.get("/api/categories")
+def get_categories(request: Request):
+    """Lista categorias existentes (subpastas). Usuário comum só vê as suas + 'geral'."""
+    all_cats = list_categories(DOCS_DIR)
+    allowed = get_allowed_categories(request)
+    if allowed is None:
+        return {"categories": all_cats}
+    visible = [c for c in all_cats if c in allowed]
+    return {"categories": visible, "assignable": visible}
+
+
 # ─── /api/models — retorna modelos E modos (o frontend espera os dois) ───────
 @app.get("/api/models")
 def get_models():
@@ -253,9 +448,10 @@ def get_models():
 
 # ─── /api/status ─────────────────────────────────────────────────────────────
 @app.get("/api/status")
-def get_status():
+def get_status(request: Request):
     s = state.rag_system.get_status() if state.rag_system else None
-    docs = list_documents(DOCS_DIR)
+    # Nomes de arquivos de categorias restritas também são informação restrita
+    docs = _visible_documents(get_allowed_categories(request))
     return {
         "initialized":      state.rag_system is not None,
         "system_ready":     bool(s and s["system_ready"]),
@@ -267,9 +463,21 @@ def get_status():
     }
 
 
+def _visible_documents(allowed) -> list:
+    docs = list_documents(DOCS_DIR)
+    if allowed is None:
+        return docs
+    return [
+        d for d in docs
+        if get_document_category(d, DOCS_DIR) == GENERAL_CATEGORY
+        or get_document_category(d, DOCS_DIR) in allowed
+    ]
+
+
 # ─── /api/init — inicialização manual (fallback se lifespan falhou) ──────────
 @app.post("/api/init")
-def initialize(req: InitRequest):
+def initialize(req: InitRequest, request: Request):
+    require_admin(request)
     try:
         from src.rag_system import RAGSystem
         model = req.model_name     or state.selected_model
@@ -285,7 +493,8 @@ def initialize(req: InitRequest):
 
 # ─── /api/build ───────────────────────────────────────────────────────────────
 @app.post("/api/build")
-def build_knowledge_base():
+def build_knowledge_base(request: Request):
+    require_admin(request)
     if not state.rag_system:
         raise HTTPException(status_code=400, detail="Sistema não inicializado.")
     with state.rebuild_lock:
@@ -316,7 +525,7 @@ def build_status():
 
 
 # ─── /api/query ───────────────────────────────────────────────────────────────
-def _prepare_query(req: "QueryRequest") -> tuple:
+def _prepare_query(req: "QueryRequest", request: Request) -> tuple:
     """Valida a pergunta, aplica troca de modelo e retorna (question, mode)."""
     question = (req.question or "").strip()
     if not question:
@@ -324,8 +533,10 @@ def _prepare_query(req: "QueryRequest") -> tuple:
     if not state.rag_system or not state.rag_system.get_status()["system_ready"]:
         raise HTTPException(status_code=400, detail="Sistema não está pronto. Construa a base de conhecimento primeiro.")
 
-    # Permite trocar modelo/modo por query sem mudar o estado global
-    if req.model_name and req.model_name != state.selected_model:
+    # O modelo é um só para o servidor inteiro: trocar aqui muda para todos.
+    # Por isso só o admin troca; para os demais, o pedido é ignorado.
+    is_admin = request.state.user["role"] == "admin"
+    if is_admin and req.model_name and req.model_name != state.selected_model:
         try:
             state.rag_system.change_model(req.model_name)
             state.selected_model = req.model_name
@@ -335,7 +546,7 @@ def _prepare_query(req: "QueryRequest") -> tuple:
     return question, req.knowledge_mode or state.knowledge_mode
 
 
-def _cached_response(question: str, mode: str, use_cache: bool):
+def _cached_response(question: str, mode: str, use_cache: bool, username: str = None):
     """Resposta do cache semântico (no formato do /api/query) ou None."""
     if not use_cache:
         return None
@@ -345,7 +556,8 @@ def _cached_response(question: str, mode: str, use_cache: bool):
     if not cached:
         return None
     interaction_id = state.db.save_interaction(
-        question=question, answer=cached["answer"], sources=cached["sources"], model_used="cache"
+        question=question, answer=cached["answer"], sources=cached["sources"],
+        model_used="cache", username=username,
     )
     return {
         "answer":         cached["answer"],
@@ -360,10 +572,17 @@ def _cached_response(question: str, mode: str, use_cache: bool):
 
 
 @app.post("/api/query")
-def query(req: QueryRequest):
-    question, mode = _prepare_query(req)
+def query(req: QueryRequest, request: Request):
+    question, mode = _prepare_query(req, request)
+    allowed_categories = get_allowed_categories(request)
+    username = request.state.user["username"]
 
-    cached = _cached_response(question, mode, req.use_cache)
+    # Cache semântico é compartilhado entre usuários — só reaproveita a
+    # resposta em cache quando ela não depende de categorias restritas
+    # (ou seja, para admin, ou se o cache ainda não suporta por-usuário).
+    cached = None
+    if allowed_categories is None:
+        cached = _cached_response(question, mode, req.use_cache, username)
     if cached:
         return cached
 
@@ -371,7 +590,8 @@ def query(req: QueryRequest):
     result = state.rag_system.query(
         question,
         knowledge_mode=mode,
-        chat_history=state.chat_history[-state.MAX_HISTORY:],
+        chat_history=state.history_of(username)[-state.MAX_HISTORY:],
+        allowed_categories=allowed_categories,
     )
     elapsed = round(time.time() - start, 2)
 
@@ -381,23 +601,31 @@ def query(req: QueryRequest):
         raise HTTPException(status_code=503, detail=result["answer"])
 
     return _finish_query(
-        question, result["answer"], result["sources"], mode, elapsed, result.get("timings")
+        question, result["answer"], result["sources"], mode, elapsed, result.get("timings"),
+        skip_cache_write=(allowed_categories is not None), username=username,
     )
 
 
-def _finish_query(question, answer, sources, mode, elapsed, timings=None) -> dict:
+def _finish_query(question, answer, sources, mode, elapsed, timings=None,
+                  skip_cache_write=False, username=None) -> dict:
     """Histórico, cache e banco — comum a /api/query e /api/query/stream."""
-    state.chat_history.append({"question": question, "answer": answer})
-    if len(state.chat_history) > state.MAX_HISTORY:
-        state.chat_history = state.chat_history[-state.MAX_HISTORY:]
+    history = state.history_of(username)
+    history.append({"question": question, "answer": answer})
+    del history[:-state.MAX_HISTORY]
 
-    state.cache.set(
-        question=question, answer=answer, sources=sources,
-        knowledge_mode=mode, model_name=state.selected_model,
-    )
+    # O cache semântico é compartilhado por todo mundo. Uma resposta gerada
+    # com filtro de categoria (usuário comum) pode estar incompleta por faltar
+    # contexto restrito — nunca pode ser servida depois para um admin ou outro
+    # usuário com mais acesso. Só grava no cache quando NADA foi filtrado.
+    if not skip_cache_write:
+        state.cache.set(
+            question=question, answer=answer, sources=sources,
+            knowledge_mode=mode, model_name=state.selected_model,
+        )
 
     interaction_id = state.db.save_interaction(
-        question=question, answer=answer, sources=sources, model_used=state.selected_model
+        question=question, answer=answer, sources=sources,
+        model_used=state.selected_model, username=username,
     )
 
     return {
@@ -414,7 +642,7 @@ def _finish_query(question, answer, sources, mode, elapsed, timings=None) -> dic
 
 # ─── /api/query/stream ────────────────────────────────────────────────────────
 @app.post("/api/query/stream")
-def query_stream(req: QueryRequest):
+def query_stream(req: QueryRequest, request: Request):
     """
     Igual a /api/query, mas a resposta chega aos poucos (NDJSON: um JSON por linha).
       {"type": "token", "text": "..."}         — pedaço da resposta
@@ -422,10 +650,14 @@ def query_stream(req: QueryRequest):
       {"type": "error", "detail": "..."}       — falha (nada é salvo)
     O tempo total é o mesmo; o que muda é a primeira palavra aparecer em segundos.
     """
-    question, mode = _prepare_query(req)  # erros de validação → HTTP 400 normal
+    question, mode = _prepare_query(req, request)  # erros de validação → HTTP 400 normal
+    allowed_categories = get_allowed_categories(request)
+    username = request.state.user["username"]
 
     def events():
-        cached = _cached_response(question, mode, req.use_cache)
+        cached = None
+        if allowed_categories is None:
+            cached = _cached_response(question, mode, req.use_cache, username)
         if cached:
             yield json.dumps({"type": "done", **cached}, ensure_ascii=False) + "\n"
             return
@@ -434,12 +666,14 @@ def query_stream(req: QueryRequest):
         for event in state.rag_system.query_stream(
             question,
             knowledge_mode=mode,
-            chat_history=state.chat_history[-state.MAX_HISTORY:],
+            chat_history=state.history_of(username)[-state.MAX_HISTORY:],
+            allowed_categories=allowed_categories,
         ):
             if event["type"] == "done":
                 elapsed = round(time.time() - start, 2)
                 final = _finish_query(
-                    question, event["answer"], event["sources"], mode, elapsed, event.get("timings")
+                    question, event["answer"], event["sources"], mode, elapsed, event.get("timings"),
+                    skip_cache_write=(allowed_categories is not None), username=username,
                 )
                 yield json.dumps({"type": "done", **final}, ensure_ascii=False) + "\n"
             else:
@@ -450,13 +684,17 @@ def query_stream(req: QueryRequest):
 
 # ─── /api/feedback ────────────────────────────────────────────────────────────
 @app.post("/api/feedback")
-def submit_feedback(req: FeedbackRequest):
+def submit_feedback(req: FeedbackRequest, request: Request):
     has_rating  = req.is_helpful is not None
     has_comment = bool(req.comment and req.comment.strip())
     if not has_rating and not has_comment:
         raise HTTPException(status_code=400, detail="Adicione uma avaliação ou comentário.")
     if not state.db.interaction_exists(req.interaction_id):
         raise HTTPException(status_code=404, detail="Interação não encontrada.")
+    user = request.state.user
+    owner = state.db.get_interaction_owner(req.interaction_id)
+    if user["role"] != "admin" and owner != user["username"]:
+        raise HTTPException(status_code=403, detail="Você só pode avaliar as suas próprias respostas.")
 
     state.db.save_feedback(
         interaction_id=req.interaction_id,
@@ -468,30 +706,52 @@ def submit_feedback(req: FeedbackRequest):
 
 # ─── /api/chat/reset ──────────────────────────────────────────────────────────
 @app.post("/api/chat/reset")
-def chat_reset():
-    """Limpa o histórico de conversa da sessão atual."""
-    state.chat_history = []
+def chat_reset(request: Request):
+    """Limpa o histórico de conversa do usuário."""
+    state.chat_histories.pop(request.state.user["username"], None)
     return {"success": True}
 
 
 # ─── /api/documents ───────────────────────────────────────────────────────────
+def _safe_relative_path(rel_path: str) -> Path:
+    """
+    Resolve um caminho relativo dentro de DOCS_DIR, bloqueando path traversal
+    ("../../server.py"). Levanta HTTPException(400) se o alvo escapar da pasta.
+    """
+    base = Path(DOCS_DIR).resolve()
+    target = (base / rel_path).resolve()
+    if base not in target.parents and target != base:
+        raise HTTPException(status_code=400, detail="Caminho inválido.")
+    return target
+
+
 @app.get("/api/documents")
-def get_documents():
+def get_documents(request: Request):
+    allowed = get_allowed_categories(request)
     docs = list_documents(DOCS_DIR)
-    names = [os.path.basename(d) for d in docs]
-    return {"documents": [{"name": n} for n in names], "count": len(names)}
+    result = []
+    for d in docs:
+        category = get_document_category(d, DOCS_DIR)
+        if allowed is not None and category != GENERAL_CATEGORY and category not in allowed:
+            continue
+        rel = Path(d).resolve().relative_to(Path(DOCS_DIR).resolve()).as_posix()
+        result.append({"name": os.path.basename(d), "category": category, "path": rel})
+    return {"documents": result, "count": len(result)}
 
 
-@app.delete("/api/documents/{filename}")
-def delete_document(filename: str):
-    """Remove um documento da base. Dispara rebuild automático."""
-    # Segurança: impede path traversal
-    safe = Path(filename).name
-    target = Path(DOCS_DIR) / safe
-    if not target.exists():
-        raise HTTPException(status_code=404, detail=f"Arquivo '{safe}' não encontrado.")
+@app.delete("/api/documents")
+def delete_document(path: str, request: Request):
+    """
+    Remove um documento da base (admin apenas). `path` é o caminho relativo
+    a data/documents/ devolvido por GET /api/documents (ex.: "fraude/a.pdf").
+    Dispara rebuild automático.
+    """
+    require_admin(request)
+    target = _safe_relative_path(path)
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail=f"Arquivo '{path}' não encontrado.")
     target.unlink()
-    logger.info(f"🗑 Documento removido: {safe}")
+    logger.info(f"🗑 Documento removido: {path}")
     # Rebuild só se ainda houver documentos
     remaining = list_documents(DOCS_DIR)
     if remaining:
@@ -506,20 +766,58 @@ def delete_document(filename: str):
                 state.rag_system.reset()
             except Exception as e:
                 logger.error(f"Erro ao resetar RAGSystem: {e}")
-    return {"success": True, "deleted": safe, "rebuild_started": bool(remaining)}
+    return {"success": True, "deleted": path, "rebuild_started": bool(remaining)}
+
+
+def _sanitize_categories(names) -> list:
+    """
+    Normaliza como o upload normaliza o nome da pasta. Sem isso, dar a um
+    usuário a categoria "Fraude" não liberaria a pasta "fraude".
+    """
+    cleaned = {_sanitize_category(n) for n in names if n and n.strip()}
+    cleaned.discard(GENERAL_CATEGORY)   # "geral" já é liberado para todos
+    return sorted(cleaned)
+
+
+def _sanitize_category(name: str) -> str:
+    """Normaliza o nome de uma categoria/pasta nova: minúsculas, sem espaços/acentos estranhos."""
+    import re, unicodedata
+    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    name = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip().lower()).strip("-")
+    return name or GENERAL_CATEGORY
 
 
 @app.post("/api/upload")
-async def upload_files(files: List[UploadFile] = File(...)):
-    allowed = {".pdf", ".txt", ".docx", ".md"}
-    dest    = Path(DOCS_DIR)
+async def upload_files(
+    request: Request,
+    files: List[UploadFile] = File(...),
+    category: str = Form(GENERAL_CATEGORY),
+):
+    allowed = get_allowed_categories(request)
+    category = GENERAL_CATEGORY if category == GENERAL_CATEGORY else _sanitize_category(category)
+
+    # Usuário comum só pode enviar para uma categoria à qual já tem acesso
+    # (não pode criar categoria nova nem enviar para uma que não é sua).
+    if allowed is not None and category != GENERAL_CATEGORY and category not in allowed:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Você não tem permissão para enviar documentos para '{category}'."
+        )
+
+    allowed_fmt = {".pdf", ".txt", ".docx", ".md"}
+    dest = Path(DOCS_DIR) if category == GENERAL_CATEGORY else Path(DOCS_DIR) / category
     dest.mkdir(parents=True, exist_ok=True)
     saved, rejected = [], []
     for f in files:
         # Só o nome do arquivo: impede path traversal ("../../server.py")
         name = Path(f.filename or "").name
         ext = Path(name).suffix.lower()
-        if not name or ext not in allowed:
+        if not name or ext not in allowed_fmt:
+            rejected.append(f.filename)
+            continue
+        if allowed is not None and (dest / name).exists():
+            # Usuário comum não substitui documento já existente (ex.: um
+            # arquivo do admin em "geral" com o mesmo nome)
             rejected.append(f.filename)
             continue
         (dest / name).write_bytes(await f.read())
@@ -547,7 +845,8 @@ def get_stats():
 
 
 @app.post("/api/cache/clear")
-def cache_clear():
+def cache_clear(request: Request):
+    require_admin(request)
     state.cache.clear()
     return {"success": True}
 
@@ -570,7 +869,8 @@ def learning_status():
 
 
 @app.post("/api/learn")
-def run_learning():
+def run_learning(request: Request):
+    require_admin(request)
     try:
         from src.learning.feedback_learner import FeedbackLearner
         learner = FeedbackLearner(ollama_model=state.selected_model)
@@ -583,7 +883,8 @@ def run_learning():
 
 
 @app.post("/api/learning/reset")
-def reset_learning():
+def reset_learning(request: Request):
+    require_admin(request)
     try:
         from src.learning.learning_store import LearningStore
         LearningStore().clear_all()  # reset() não existe: a rota sempre dava 500
@@ -594,7 +895,8 @@ def reset_learning():
 
 # ─── /api/settings ────────────────────────────────────────────────────────────
 @app.post("/api/settings/model")
-def change_model(req: ModelChangeRequest):
+def change_model(req: ModelChangeRequest, request: Request):
+    require_admin(request)
     if req.model not in AVAILABLE_MODELS:
         raise HTTPException(status_code=400, detail="Modelo desconhecido.")
     state.selected_model = req.model
@@ -607,7 +909,8 @@ def change_model(req: ModelChangeRequest):
 
 
 @app.post("/api/settings/mode")
-def change_mode(req: ModeChangeRequest):
+def change_mode(req: ModeChangeRequest, request: Request):
+    require_admin(request)
     if req.mode not in KNOWLEDGE_MODES:
         raise HTTPException(status_code=400, detail="Modo desconhecido.")
     state.knowledge_mode = req.mode
@@ -625,12 +928,14 @@ _drive = GoogleDriveConnector(docs_dir=DOCS_DIR)
 
 
 @app.get("/api/drive/status")
-def drive_status():
+def drive_status(request: Request):
+    require_admin(request)
     return _drive.get_status()
 
 
 @app.get("/api/drive/auth")
-def drive_auth():
+def drive_auth(request: Request):
+    require_admin(request)
     if not _drive.has_credentials_file():
         raise HTTPException(
             status_code=400,
@@ -652,14 +957,16 @@ def drive_callback(code: str):
 
 
 @app.get("/api/drive/files")
-def drive_list_files(folder_id: Optional[str] = None):
+def drive_list_files(request: Request, folder_id: Optional[str] = None):
+    require_admin(request)
     if not _drive.is_authenticated():
         raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
     return {"files": _drive.list_files(folder_id=folder_id)}
 
 
 @app.post("/api/drive/sync")
-def drive_sync(folder_id: Optional[str] = None):
+def drive_sync(request: Request, folder_id: Optional[str] = None):
+    require_admin(request)
     if not _drive.is_authenticated():
         raise HTTPException(status_code=401, detail="Google Drive não autenticado.")
     result = _drive.sync(folder_id=folder_id)
@@ -669,7 +976,8 @@ def drive_sync(folder_id: Optional[str] = None):
 
 
 @app.post("/api/drive/disconnect")
-def drive_disconnect():
+def drive_disconnect(request: Request):
+    require_admin(request)
     _drive.revoke()
     return {"success": True}
 
@@ -686,12 +994,14 @@ class ConfluenceConfigRequest(BaseModel):
 
 
 @app.get("/api/confluence/status")
-def confluence_status():
+def confluence_status(request: Request):
+    require_admin(request)
     return _confluence.get_status()
 
 
 @app.post("/api/confluence/config")
-def confluence_config(req: ConfluenceConfigRequest):
+def confluence_config(req: ConfluenceConfigRequest, request: Request):
+    require_admin(request)
     _confluence.save_config(req.url, req.email, req.token)
     status = _confluence.get_status()
     if not status["connected"]:
@@ -700,21 +1010,24 @@ def confluence_config(req: ConfluenceConfigRequest):
 
 
 @app.get("/api/confluence/spaces")
-def confluence_spaces():
+def confluence_spaces(request: Request):
+    require_admin(request)
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
     return {"spaces": _confluence.list_spaces()}
 
 
 @app.get("/api/confluence/pages")
-def confluence_pages(space_key: str, limit: int = 50):
+def confluence_pages(space_key: str, request: Request, limit: int = 50):
+    require_admin(request)
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
     return {"pages": _confluence.list_pages(space_key, limit=limit)}
 
 
 @app.post("/api/confluence/sync")
-def confluence_sync(space_key: str, max_pages: int = 100):
+def confluence_sync(space_key: str, request: Request, max_pages: int = 100):
+    require_admin(request)
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
     result = _confluence.sync_space(space_key, max_pages=max_pages)
@@ -724,7 +1037,8 @@ def confluence_sync(space_key: str, max_pages: int = 100):
 
 
 @app.post("/api/confluence/sync-page")
-def confluence_sync_page(page_id: str):
+def confluence_sync_page(page_id: str, request: Request):
+    require_admin(request)
     if not _confluence.is_configured():
         raise HTTPException(status_code=400, detail="Confluence não configurado.")
     return _confluence.sync_page(page_id)
@@ -740,11 +1054,13 @@ class ScrapeRequest(BaseModel):
     max_pages: int   = 50
 
 @app.get("/api/scraper/status")
-def scraper_status():
+def scraper_status(request: Request):
+    require_admin(request)
     return {"available": True, "docs_dir": DOCS_DIR}
 
 @app.post("/api/scraper/sync")
-def scraper_sync(req: ScrapeRequest):
+def scraper_sync(req: ScrapeRequest, request: Request):
+    require_admin(request)
     if not req.url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="URL inválida. Use http:// ou https://")
     depth = max(0, min(req.depth, 3))

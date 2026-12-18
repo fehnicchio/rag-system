@@ -38,20 +38,50 @@ def ensure_directories_exist(config):
             logger.info(f"✅ Diretório '{path}' pronto")
 
 def list_documents(documents_path):
-    """Listar documentos disponíveis"""
+    """
+    Listar documentos disponíveis, incluindo os dentro de subpastas
+    (cada subpasta = uma categoria usada no controle de acesso multi-usuário).
+    """
     documents = []
     supported_formats = ('.pdf', '.txt', '.docx', '.md')
-    
-    if not os.path.exists(documents_path):
+
+    base = Path(documents_path)
+    if not base.exists():
         logger.warning(f"Diretório '{documents_path}' não existe")
         return documents
-    
-    for file in os.listdir(documents_path):
-        if file.endswith(supported_formats):
-            full_path = os.path.join(documents_path, file)
-            documents.append(full_path)
-    
+
+    for path in base.rglob('*'):
+        if path.is_file() and path.suffix.lower() in supported_formats:
+            documents.append(str(path))
+
     return documents
+
+
+# Categoria usada para arquivos soltos direto em data/documents/ (sem subpasta).
+# Esses são tratados como "conhecimento geral": visíveis a qualquer usuário
+# autenticado, sem precisar de permissão explícita.
+GENERAL_CATEGORY = "geral"
+
+
+def get_document_category(doc_path, documents_path) -> str:
+    """
+    Retorna a categoria de um documento = nome da primeira subpasta dentro
+    de data/documents/. Arquivos soltos na raiz caem em GENERAL_CATEGORY.
+    """
+    try:
+        rel = Path(doc_path).resolve().relative_to(Path(documents_path).resolve())
+    except ValueError:
+        return GENERAL_CATEGORY
+    parts = rel.parts
+    return parts[0] if len(parts) > 1 else GENERAL_CATEGORY
+
+
+def list_categories(documents_path) -> list:
+    """Lista as categorias (subpastas) que já existem em data/documents/."""
+    base = Path(documents_path)
+    if not base.exists():
+        return []
+    return sorted(p.name for p in base.iterdir() if p.is_dir() and not p.name.startswith('.'))
 
 # Teste rápido
 if __name__ == "__main__":
